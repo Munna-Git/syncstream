@@ -15,7 +15,7 @@ import (
 
 	_ "github.com/lib/pq" // registers the "postgres" driver with database/sql
 
-	"github.com/munna/tandem/internal/board"
+	"github.com/Munna-Git/syncstream/internal/board"
 )
 
 //go:embed migrations/*.sql

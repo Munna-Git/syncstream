@@ -15,11 +15,11 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"github.com/munna/tandem/internal/auth"
-	"github.com/munna/tandem/internal/board"
-	"github.com/munna/tandem/internal/protocol"
-	"github.com/munna/tandem/internal/realtime"
-	"github.com/munna/tandem/internal/store"
+	"github.com/Munna-Git/syncstream/internal/auth"
+	"github.com/Munna-Git/syncstream/internal/board"
+	"github.com/Munna-Git/syncstream/internal/protocol"
+	"github.com/Munna-Git/syncstream/internal/realtime"
+	"github.com/Munna-Git/syncstream/internal/store"
 )
 
 // These are end-to-end tests: a real HTTP server, real WebSockets, real

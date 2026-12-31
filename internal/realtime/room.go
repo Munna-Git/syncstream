@@ -10,9 +10,9 @@ import (
 	"sort"
 	"time"
 
-	"github.com/munna/tandem/internal/board"
-	"github.com/munna/tandem/internal/metrics"
-	"github.com/munna/tandem/internal/protocol"
+	"github.com/Munna-Git/syncstream/internal/board"
+	"github.com/Munna-Git/syncstream/internal/metrics"
+	"github.com/Munna-Git/syncstream/internal/protocol"
 )
 
 // Room is one shared board and the clients connected to it.

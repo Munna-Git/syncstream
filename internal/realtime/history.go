@@ -1,6 +1,6 @@
 package realtime
 
-import "github.com/munna/tandem/internal/board"
+import "github.com/Munna-Git/syncstream/internal/board"
 
 // history keeps the most recent ops in a fixed-size ring buffer, so a client
 // that briefly lost its connection can be sent just the ops it missed

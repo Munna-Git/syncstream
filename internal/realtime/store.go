@@ -3,7 +3,7 @@ package realtime
 import (
 	"context"
 
-	"github.com/munna/tandem/internal/board"
+	"github.com/Munna-Git/syncstream/internal/board"
 )
 
 // Store is what a room needs from storage. It is defined here, where it is

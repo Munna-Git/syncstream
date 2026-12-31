@@ -1,0 +1,37 @@
+# Common commands. Each one is a plain shell command, so you can also copy
+# it into a terminal directly if you do not have make (for example on Windows).
+
+DB_URL ?= postgres://tandem:tandem@localhost:5432/tandem?sslmode=disable
+
+.PHONY: run run-db test race test-db db-up db-down build loadgen lint
+
+run:      ## start the server with in-memory storage (data is lost on restart)
+	TANDEM_DEV=true go run ./cmd/server
+
+run-db:   ## start the server against the Postgres from `make db-up`
+	TANDEM_DEV=true TANDEM_DATABASE_URL="$(DB_URL)" go run ./cmd/server
+
+test:     ## unit tests
+	go test ./...
+
+race:     ## all tests with the race detector (what CI runs)
+	go test -race -count=1 ./...
+
+test-db:  ## all tests, including the Postgres ones
+	TANDEM_TEST_DATABASE_URL="$(DB_URL)" go test -race -count=1 ./...
+
+db-up:    ## start Postgres in Docker
+	docker compose up -d postgres
+
+db-down:  ## stop Postgres (add -v to docker compose down to delete its data)
+	docker compose down
+
+build:    ## build the server binary into bin/
+	go build -o bin/tandem ./cmd/server
+
+loadgen:  ## run the load generator, e.g. make loadgen ARGS="-rooms 20 -clients 25"
+	go run ./cmd/loadgen $(ARGS)
+
+lint:     ## vet and formatting check
+	go vet ./...
+	@test -z "$$(gofmt -l .)" || (echo "run gofmt -w on:"; gofmt -l .; exit 1)

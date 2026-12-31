@@ -1,0 +1,33 @@
+# Caddy in front of two or more SyncStream instances (local / docker compose).
+# Production (HTTPS) uses deploy/Caddyfile.prod instead.
+#
+# SYNCSTREAM_UPSTREAMS lists the instances, separated by spaces.
+{
+	admin off
+	auto_https off
+}
+
+:{$PROXY_PORT:8080} {
+	# WebSockets: pick the instance by hashing the "room" query parameter, so
+	# everyone in a room reaches the same instance. Caddy uses rendezvous
+	# hashing: if an instance goes down, only its rooms move.
+	@ws path /ws
+	handle @ws {
+		reverse_proxy {$SYNCSTREAM_UPSTREAMS:app1:8080 app2:8080} {
+			lb_policy query room
+			health_uri /readyz
+			health_interval 2s
+			health_timeout 1s
+		}
+	}
+
+	# Everything else (tokens, the web page): any healthy instance will do.
+	handle {
+		reverse_proxy {$SYNCSTREAM_UPSTREAMS:app1:8080 app2:8080} {
+			lb_policy round_robin
+			health_uri /readyz
+			health_interval 2s
+			health_timeout 1s
+		}
+	}
+}

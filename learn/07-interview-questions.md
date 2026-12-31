@@ -61,11 +61,12 @@ bucket closes floods with 4029; messages over 16 KB are refused.
 2 shared cores; see `docs/benchmarks.md`. Memory is about 50–100 KB per
 connection, mostly WebSocket buffers.
 
-**How would you run several instances?** Either route every room to one
-instance (consistent hashing on room ID at the load balancer, so a room's
-order stays in one place), or let any instance host any connection and relay
-ops through Redis pub/sub with one instance owning each room's sequence.
-Routing is simpler and keeps the ordering story intact.
+**How do you run several instances?** Caddy hashes the room name so a room's
+connections reach one instance, and a lease in Postgres guarantees only one
+instance can own a room. Every write checks the lease's epoch (a fencing
+token), so an instance that lost the room cannot corrupt it. A returning
+instance asks for its rooms back and the owner hands them over.
+*(09-multiple-instances.md)*
 
 **What would you optimise next?** Memory per connection (shared write buffer
 pool), and sending only changed cursors instead of the full presence list.

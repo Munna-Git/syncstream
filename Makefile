@@ -3,7 +3,7 @@
 
 DB_URL ?= postgres://syncstream:syncstream@localhost:5432/syncstream?sslmode=disable
 
-.PHONY: run run-db test race test-db db-up db-down build loadgen lint
+.PHONY: run run-db test race test-db db-up db-down multi-up multi-down build loadgen lint
 
 run:      ## start the server with in-memory storage (data is lost on restart)
 	SYNCSTREAM_DEV=true go run ./cmd/server
@@ -25,6 +25,12 @@ db-up:    ## start Postgres in Docker
 
 db-down:  ## stop Postgres (add -v to docker compose down to delete its data)
 	docker compose down
+
+multi-up: ## two instances + Caddy proxy + Postgres in Docker, on http://localhost:8080
+	docker compose --profile multi up --build -d
+
+multi-down: ## stop the multi-instance setup
+	docker compose --profile multi down
 
 build:    ## build the server binary into bin/
 	go build -o bin/syncstream ./cmd/server

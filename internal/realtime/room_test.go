@@ -272,11 +272,17 @@ func TestLoadSnapshotPlusTail(t *testing.T) {
 	for seq := uint64(1); seq <= 4; seq++ {
 		ops = append(ops, board.SeqOp{Seq: seq, User: "x", From: "sess-xxxx", ClientSeq: seq, Op: createNote(fmt.Sprintf("n%d", seq))})
 	}
-	st.AppendOps(ctx, "r1", ops)
+	// Write the room's history as a previous server process would have.
+	prev, err := st.AcquireLease(ctx, "r1", "previous-process", time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.AppendOps(ctx, prev, ops)
 	snap := board.New()
 	snap.ApplyAll(ops[:2])
 	data, _ := json.Marshal(snap)
-	st.SaveSnapshot(ctx, "r1", 2, data)
+	st.SaveSnapshot(ctx, prev, 2, data)
+	st.ReleaseLease(ctx, prev) // that process shut down cleanly
 
 	h := newTestHub(t, testConfig(), st)
 	a := newTestClient(h, "asha", "r1", "sess-aaaa")

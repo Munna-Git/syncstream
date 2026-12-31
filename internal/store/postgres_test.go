@@ -53,9 +53,13 @@ func TestPostgresKeepsNewestSnapshots(t *testing.T) {
 	p := openTestPostgres(t)
 	ctx := context.Background()
 	room := fmt.Sprintf("snap%d", time.Now().UnixNano())
+	l, err := p.AcquireLease(ctx, room, "test", time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for seq := uint64(1); seq <= 6; seq++ {
 		data := fmt.Sprintf(`{"seq":%d,"notes":{}}`, seq)
-		if err := p.SaveSnapshot(ctx, room, seq, []byte(data)); err != nil {
+		if err := p.SaveSnapshot(ctx, l, seq, []byte(data)); err != nil {
 			t.Fatal(err)
 		}
 	}

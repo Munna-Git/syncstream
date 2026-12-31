@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Munna-Git/syncstream/internal/board"
+	"github.com/Munna-Git/syncstream/internal/lease"
 	"github.com/Munna-Git/syncstream/internal/metrics"
 	"github.com/Munna-Git/syncstream/internal/protocol"
 )
@@ -41,6 +42,7 @@ type Room struct {
 	cursors       map[string]*protocol.Point // by session ID
 	presenceDirty bool
 	hist          *history
+	lease         lease.Lease
 	persister     *persister
 	pending       []board.SeqOp // accepted but not yet handed to the persister
 	needSnapshot  bool
@@ -129,12 +131,16 @@ func (r *Room) stop() {
 func (r *Room) run() {
 	defer close(r.done)
 	if err := r.load(); err != nil {
-		r.log.Error("load failed", "err", err)
+		if errors.Is(err, ErrRoomElsewhere) {
+			r.log.Info("room is owned by another instance; asked it to hand over")
+		} else {
+			r.log.Error("load failed", "err", err)
+		}
 		r.loadErr = err
 		r.hub.detach(r)
 		return
 	}
-	r.persister = startPersister(r.id, r.store, r.log)
+	r.persister = startPersister(r.lease, r.cfg.LeaseTTL, r.store, r.log)
 
 	presenceTick := time.NewTicker(r.cfg.PresenceInterval)
 	flushTick := time.NewTicker(r.cfg.FlushInterval)
@@ -174,16 +180,45 @@ func (r *Room) run() {
 		case <-r.stopCh:
 			r.close(true)
 			return
+		case <-r.persister.handover:
+			// Another instance asked for this room, usually because the
+			// proxy now routes the room there (an instance was added or came
+			// back). Close it like a restart: clients reconnect and land on
+			// the other instance, which loads what we just saved.
+			metrics.Handovers.Inc()
+			r.log.Info("handing the room over to another instance")
+			r.close(true)
+			return
+		case <-r.persister.lost:
+			// Another instance took the room (our lease expired, for example
+			// during a network problem). Our writes are now refused, so stop
+			// at once and send clients to the real owner.
+			r.close(true)
+			return
 		}
 	}
 }
 
-// load rebuilds the board from the newest snapshot plus the ops after it.
+// load takes the room's lease, then rebuilds the board from the newest
+// snapshot plus the ops after it. The lease comes first: loading data that
+// another instance is still changing would give a stale board.
 func (r *Room) load() error {
 	ctx, cancel := context.WithTimeout(context.Background(), r.cfg.LoadTimeout)
 	defer cancel()
+	l, err := r.store.AcquireLease(ctx, r.id, r.cfg.InstanceID, r.cfg.LeaseTTL)
+	if errors.Is(err, lease.ErrHeld) {
+		metrics.LeasesRefused.Inc()
+		return ErrRoomElsewhere
+	}
+	if err != nil {
+		return fmt.Errorf("acquire lease: %w", err)
+	}
+	metrics.LeasesAcquired.Inc()
+	r.lease = l
+
 	b, tail, err := r.store.LoadRoom(ctx, r.id)
 	if err != nil {
+		r.store.ReleaseLease(context.Background(), l)
 		return err
 	}
 	applied, err := b.ApplyAll(tail)
@@ -196,7 +231,7 @@ func (r *Room) load() error {
 		r.hist.add(so)
 	}
 	r.board = b
-	r.log.Info("room loaded", "seq", b.Seq, "notes", len(b.Notes))
+	r.log.Info("room loaded", "seq", b.Seq, "notes", len(b.Notes), "epoch", l.Epoch)
 	return nil
 }
 

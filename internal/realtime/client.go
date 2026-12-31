@@ -205,6 +205,8 @@ func joinErrorClose(err error) (int, string) {
 		return protocol.CloseServerRestart, "server is restarting"
 	case errors.Is(err, ErrSessionTaken):
 		return protocol.CloseBadMessage, "session ID already in use"
+	case errors.Is(err, ErrRoomElsewhere):
+		return protocol.CloseTryAgainLater, "room is moving between servers, try again"
 	default:
 		return protocol.CloseTryAgainLater, "room unavailable, try again"
 	}

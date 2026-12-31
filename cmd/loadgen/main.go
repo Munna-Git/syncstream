@@ -127,7 +127,7 @@ func runClient(o options, st *stats, room, idx int, slow bool, stopAt time.Time)
 		st.failed.Add(1)
 		return
 	}
-	wsURL := "ws" + strings.TrimPrefix(o.url, "http") + "/ws?token=" + token
+	wsURL := "ws" + strings.TrimPrefix(o.url, "http") + "/ws?room=" + roomID + "&token=" + token
 	dialer := *websocket.DefaultDialer
 	if slow {
 		// A real slow client (a phone on a bad network) has a small receive

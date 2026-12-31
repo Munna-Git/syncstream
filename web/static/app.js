@@ -76,7 +76,10 @@ async function connect() {
   }
 
   const proto = location.protocol === "https:" ? "wss" : "ws";
-  const ws = new WebSocket(`${proto}://${location.host}/ws?token=${encodeURIComponent(token)}`);
+  // room is only a routing hint for the proxy (every connection to one room
+  // goes to the same server); the server trusts the room inside the token.
+  const ws = new WebSocket(
+    `${proto}://${location.host}/ws?room=${encodeURIComponent(state.room)}&token=${encodeURIComponent(token)}`);
   state.ws = ws;
 
   ws.onopen = () => send({ type: "hello", session: state.session, last_seq: state.lastSeq });
@@ -88,6 +91,7 @@ async function connect() {
       case 4002: return stop("The server rejected a message from this page. Reload to start fresh.");
       case 4003: return; // a newer connection from this same page took over
       case 4013: return stop("This room is full.");
+      case 1013: return scheduleReconnect(); // room moving between servers: retry shortly
       case 1012: { // server restarting: wait the delay it gave us
         const delay = state.reconnectAfterMs ?? 1000;
         state.reconnectAfterMs = null;

@@ -8,7 +8,7 @@ The contract between a browser and the server. The Go source of truth is
 | Method | Path | Purpose |
 |---|---|---|
 | POST | `/api/token` | Body `{"user":"asha","room":"demo"}` → `{"token":"…","expires_at":"…"}`. Requires `X-API-Key` if the server sets `SYNCSTREAM_API_KEY`. |
-| GET | `/ws?token=…` | Upgrade to WebSocket. |
+| GET | `/ws?room=…&token=…` | Upgrade to WebSocket. `room` only tells the proxy where to route; the server uses the room inside the token. |
 | GET | `/healthz` | 200 while the process is alive. |
 | GET | `/readyz` | 200 when accepting traffic and the database is reachable; 503 during shutdown. |
 | GET | `/metrics` | Prometheus metrics. |
@@ -84,7 +84,7 @@ rejected, a second move or edit changes nothing.
 |---|---|---|
 | 1000 | Normal close | Nothing |
 | 1012 | Server restarting | Reconnect after `after_ms` from the `reconnect` message |
-| 1013 | Room temporarily unavailable | Reconnect with backoff |
+| 1013 | Room temporarily unavailable (for example, moving between server instances) | Reconnect with backoff |
 | 4001 | Token invalid or expired | Get a new token, reconnect |
 | 4002 | Protocol violation | Stop; this is a bug in the client |
 | 4003 | Replaced by a newer connection from the same page | Nothing; the newer connection is active |

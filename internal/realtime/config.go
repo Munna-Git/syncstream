@@ -8,12 +8,18 @@
 //     the member list, cursors). Nothing else touches that data, so it needs
 //     no locks. Other goroutines talk to the room only through channels.
 //   - Each room also has a persister goroutine that writes to the database,
-//     so a slow database never slows down live messages.
+//     so a slow database never slows down live messages, and keeps the room's
+//     lease (ownership across server instances) alive.
 //
 // See learn/03-concurrency-model.md for the full walk-through.
 package realtime
 
-import "time"
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"os"
+	"time"
+)
 
 // Config tunes rooms and connections. Zero fields get the defaults below.
 type Config struct {
@@ -39,6 +45,9 @@ type Config struct {
 
 	LoadTimeout  time.Duration // limit for loading a room from storage
 	FlushTimeout time.Duration // limit for the final save when a room closes
+
+	InstanceID string        // unique name of this server process, used as the lease owner
+	LeaseTTL   time.Duration // how long a room lease lasts without renewal; renewed every LeaseTTL/3
 }
 
 func (c Config) withDefaults() Config {
@@ -75,5 +84,22 @@ func (c Config) withDefaults() Config {
 	setFloat(&c.RateBurst, 100)
 	setDur(&c.LoadTimeout, 5*time.Second)
 	setDur(&c.FlushTimeout, 5*time.Second)
+	setDur(&c.LeaseTTL, 15*time.Second)
+	if c.InstanceID == "" {
+		c.InstanceID = defaultInstanceID()
+	}
 	return c
+}
+
+// defaultInstanceID is the hostname plus a random suffix. The suffix keeps
+// it unique even if a restarted process reuses the hostname, so the new
+// process never mistakes the old one's leases for its own.
+func defaultInstanceID() string {
+	host, err := os.Hostname()
+	if err != nil {
+		host = "syncstream"
+	}
+	b := make([]byte, 4)
+	rand.Read(b)
+	return host + "-" + hex.EncodeToString(b)
 }

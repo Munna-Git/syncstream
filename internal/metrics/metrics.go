@@ -4,9 +4,12 @@
 // a time series. A counter only goes up (messages sent so far); a gauge goes
 // up and down (connections open right now).
 //
-// This is a deliberately small hand-written version (about 100 lines) instead
-// of the official client library, so there is nothing hidden: each metric is
-// an atomic integer and the handler prints them.
+// A histogram (histogram.go) records durations in buckets, so Prometheus can
+// compute percentiles such as p99.
+//
+// This is a deliberately small hand-written version instead of the official
+// client library, so there is nothing hidden: each metric is a set of atomic
+// integers and the handler prints them.
 package metrics
 
 import (
@@ -83,7 +86,7 @@ var (
 	PendingDropped = newCounter("syncstream_pending_ops_dropped_total", "Unsaved operations replaced by a snapshot because storage was too slow.")
 )
 
-// Handler serves every metric in the Prometheus text format, plus two Go
+// Handler serves every metric in the Prometheus text format, plus three Go
 // runtime numbers that are useful for measuring memory per connection.
 func Handler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -95,5 +98,6 @@ func Handler() http.Handler {
 		runtime.ReadMemStats(&ms)
 		fmt.Fprintf(w, "# HELP go_goroutines Goroutines that currently exist.\n# TYPE go_goroutines gauge\ngo_goroutines %d\n", runtime.NumGoroutine())
 		fmt.Fprintf(w, "# HELP go_memstats_heap_inuse_bytes Heap bytes in use.\n# TYPE go_memstats_heap_inuse_bytes gauge\ngo_memstats_heap_inuse_bytes %d\n", ms.HeapInuse)
+		fmt.Fprintf(w, "# HELP go_memstats_stack_inuse_bytes Goroutine stack bytes in use.\n# TYPE go_memstats_stack_inuse_bytes gauge\ngo_memstats_stack_inuse_bytes %d\n", ms.StackInuse)
 	})
 }

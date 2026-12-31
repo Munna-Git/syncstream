@@ -15,6 +15,7 @@ Read them in this order. Each arrives with the batch of code it explains.
 | 5 | [Persistence and recovery](05-persistence-and-recovery.md) | Batch 4 |
 | 6 | [The big picture: one edit, end to end](06-big-picture.md) | Batch 5 |
 | 7 | [Interview questions](07-interview-questions.md) | Batch 5 |
+| 8 | [Performance: measuring and cutting memory](08-performance.md) | Batch 6 |
 
 ## How to study a batch
 

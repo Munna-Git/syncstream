@@ -65,7 +65,7 @@ as it closes. The solution (`hub.go: Join`, `room.go: join`):
 | Channel | Buffer | Why that size |
 |---|---|---|
 | `joinCh`, `leaveCh`, `stopCh` | 0 | The sender should wait until the room takes it |
-| `inbox` | 1024 | Absorbs bursts; when full, readPump waits (backpressure on the way in) |
+| `inbox` | 256 | Absorbs bursts; when full, readPump waits (backpressure on the way in) |
 | `sendQueue.reliable` | 256 | Bounded outbound queue; full means "too slow" |
 | `sendQueue.wake` | 1 | A doorbell: "the presence slot has something" |
 | `persister.jobs` | 64 | Room hands over work without waiting |

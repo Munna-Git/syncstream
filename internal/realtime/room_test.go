@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Munna-Git/syncstream/internal/board"
+	"github.com/Munna-Git/syncstream/internal/metrics"
 	"github.com/Munna-Git/syncstream/internal/protocol"
 	"github.com/Munna-Git/syncstream/internal/store"
 )
@@ -349,5 +350,18 @@ func TestConcurrentClientsConverge(t *testing.T) {
 	}
 	if boards[0].Seq == 0 {
 		t.Fatal("no ops were applied")
+	}
+}
+
+func TestOpLatencyIsRecorded(t *testing.T) {
+	h := newTestHub(t, testConfig(), nil)
+	a := newTestClient(h, "asha", "r1", "sess-aaaa")
+	r := mustJoin(t, h, a, 0)
+	recv(t, a)
+	before := metrics.OpLatency.Count()
+	sendOp(r, a, 1, createNote("n1"))
+	recvType(t, a, protocol.TypeOp)
+	if metrics.OpLatency.Count() != before+1 {
+		t.Fatal("applying an op should record one latency observation")
 	}
 }

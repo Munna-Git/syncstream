@@ -19,7 +19,9 @@ type storage interface {
 
 // runContract checks the behaviour every store must have. memory_test.go and
 // postgres_test.go both call it, so the two can never quietly disagree.
-func runContract(t *testing.T, s storage, roomPrefix string) {
+// countOps reports how many ops a store holds for a room, which the
+// interface itself does not expose.
+func runContract(t *testing.T, s storage, roomPrefix string, countOps func(roomID string) int) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
@@ -135,6 +137,37 @@ func runContract(t *testing.T, s storage, roomPrefix string) {
 		}
 		if len(tail) != 0 {
 			t.Fatalf("room right sees %d ops from room left", len(tail))
+		}
+	})
+
+	t.Run("ops covered by old snapshots are deleted", func(t *testing.T) {
+		room := roomPrefix + "retention"
+		ops := makeOps(1, 10)
+		if err := s.AppendOps(ctx, room, ops); err != nil {
+			t.Fatal(err)
+		}
+		b := board.New()
+		for _, so := range ops {
+			if err := b.Apply(so.Seq, so.Op); err != nil {
+				t.Fatal(err)
+			}
+			if so.Seq%2 == 0 && so.Seq <= 8 { // snapshots at 2, 4, 6, 8
+				data, _ := json.Marshal(b)
+				if err := s.SaveSnapshot(ctx, room, so.Seq, data); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		// Snapshots 4, 6 and 8 are kept, so ops 1-4 can never be needed again.
+		if n := countOps(room); n != 6 {
+			t.Fatalf("store holds %d ops, want 6 (ops 5-10)", n)
+		}
+		loaded, tail, err := s.LoadRoom(ctx, room)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := loaded.ApplyAll(tail); err != nil || loaded.Seq != 10 {
+			t.Fatalf("after retention the room loads to seq %d (err %v), want 10", loaded.Seq, err)
 		}
 	})
 }

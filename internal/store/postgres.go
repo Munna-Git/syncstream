@@ -21,9 +21,6 @@ import (
 //go:embed migrations/*.sql
 var migrationFiles embed.FS
 
-// snapshotsKept is how many snapshots per room we keep; older ones are deleted.
-const snapshotsKept = 3
-
 // Postgres stores rooms in PostgreSQL through the standard database/sql package.
 type Postgres struct {
 	db *sql.DB
@@ -217,7 +214,10 @@ func (p *Postgres) AppendOps(ctx context.Context, roomID string, ops []board.Seq
 	return tx.Commit()
 }
 
-// SaveSnapshot stores a board snapshot and deletes all but the newest few.
+// SaveSnapshot stores a board snapshot, deletes all but the newest few, and
+// deletes the ops the oldest remaining snapshot already covers (retention).
+// All in one transaction, so a crash can never leave ops deleted without the
+// snapshot that replaces them.
 func (p *Postgres) SaveSnapshot(ctx context.Context, roomID string, seq uint64, boardJSON []byte) error {
 	tx, err := p.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -237,6 +237,11 @@ func (p *Postgres) SaveSnapshot(ctx context.Context, roomID string, seq uint64, 
 		`DELETE FROM room_snapshots WHERE room_id = $1 AND seq NOT IN (
 		     SELECT seq FROM room_snapshots WHERE room_id = $1 ORDER BY seq DESC LIMIT $2)`,
 		roomID, snapshotsKept); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx,
+		`DELETE FROM room_ops WHERE room_id = $1 AND seq <= (
+		     SELECT min(seq) FROM room_snapshots WHERE room_id = $1)`, roomID); err != nil {
 		return err
 	}
 	return tx.Commit()

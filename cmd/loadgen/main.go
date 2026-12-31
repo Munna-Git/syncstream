@@ -108,10 +108,10 @@ func main() {
 
 	// Sample the server while everyone is connected.
 	time.Sleep(o.ramp + min(5*time.Second, o.duration/2))
-	serverConns, heap, goroutines := scrapeMetrics(o.url)
+	serverConns, heap, stack, goroutines := scrapeMetrics(o.url)
 
 	wg.Wait()
-	report(st, serverConns, heap, goroutines)
+	report(st, serverConns, heap, stack, goroutines)
 }
 
 func runClient(o options, st *stats, room, idx int, slow bool, stopAt time.Time) {
@@ -264,8 +264,8 @@ func getToken(o options, user, room string) (string, error) {
 	return out.Token, err
 }
 
-// scrapeMetrics reads three numbers from the server's /metrics page.
-func scrapeMetrics(base string) (conns, heap, goroutines int64) {
+// scrapeMetrics reads four numbers from the server's /metrics page.
+func scrapeMetrics(base string) (conns, heap, stack, goroutines int64) {
 	resp, err := http.Get(base + "/metrics")
 	if err != nil {
 		return
@@ -283,6 +283,8 @@ func scrapeMetrics(base string) (conns, heap, goroutines int64) {
 			conns = n
 		case "go_memstats_heap_inuse_bytes":
 			heap = n
+		case "go_memstats_stack_inuse_bytes":
+			stack = n
 		case "go_goroutines":
 			goroutines = n
 		}
@@ -290,7 +292,7 @@ func scrapeMetrics(base string) (conns, heap, goroutines int64) {
 	return
 }
 
-func report(st *stats, serverConns, heap, goroutines int64) {
+func report(st *stats, serverConns, heap, stack, goroutines int64) {
 	fmt.Println()
 	fmt.Printf("connections:  %d ok, %d failed\n", st.connected.Load(), st.failed.Load())
 	fmt.Printf("sent:         %d edits, %d cursor moves\n", st.opsSent.Load(), st.cursorsSent.Load())
@@ -310,8 +312,9 @@ func report(st *stats, serverConns, heap, goroutines int64) {
 		fmt.Printf("closed by server: %v (4008 = too slow)\n", st.closeCodes)
 	}
 	if serverConns > 0 {
-		fmt.Printf("server while connected: %d connections, %d goroutines, %.1f MB heap (~%.1f KB per connection)\n",
-			serverConns, goroutines, float64(heap)/1e6, float64(heap)/1e3/float64(serverConns))
+		fmt.Printf("server while connected: %d connections, %d goroutines, %.1f MB heap + %.1f MB stacks (~%.1f KB heap and %.1f KB stack per connection)\n",
+			serverConns, goroutines, float64(heap)/1e6, float64(stack)/1e6,
+			float64(heap)/1e3/float64(serverConns), float64(stack)/1e3/float64(serverConns))
 	}
 	if st.failed.Load() > 0 {
 		fmt.Fprintln(os.Stderr, "note: failed connections are often the OS open-file limit; try `ulimit -n 65536`")

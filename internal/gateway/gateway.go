@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -38,6 +39,9 @@ type Options struct {
 	WebFiles       fs.FS // static files for the browser client; nil to serve none
 }
 
+// writeBufferPool is shared by every connection on this server.
+var writeBufferPool = &sync.Pool{}
+
 // Server holds the HTTP handlers.
 type Server struct {
 	opts     Options
@@ -53,8 +57,14 @@ type Server struct {
 func New(opts Options, hub *realtime.Hub, issuer *auth.Issuer, db Pinger, log *slog.Logger) *Server {
 	s := &Server{opts: opts, hub: hub, issuer: issuer, db: db, log: log}
 	s.upgrader = websocket.Upgrader{
-		ReadBufferSize:  4096,
+		// Memory per connection matters when there are thousands of them.
+		// The read buffer lives as long as the connection, so it is kept
+		// small; bigger messages still work, they are just read in more
+		// steps. Write buffers come from a shared pool and are only held
+		// while a message is being written, so idle connections hold none.
+		ReadBufferSize:  1024,
 		WriteBufferSize: 4096,
+		WriteBufferPool: writeBufferPool,
 		CheckOrigin:     s.checkOrigin,
 	}
 	return s
@@ -148,9 +158,12 @@ func (s *Server) handleWebSocket(w http.ResponseWriter, r *http.Request) {
 	}
 
 	client := realtime.NewClient(conn, claims.User, claims.Room, s.opts.Realtime, s.log)
-	// The request context is cancelled when this handler returns, which is
-	// only after Serve finishes, so it is safe to pass along.
-	client.Serve(r.Context(), s.hub)
+	// Run the connection on its own goroutine and return from the handler.
+	// While a handler runs, net/http keeps that connection's request state
+	// and its 4 KB read buffer alive; after a hijack nothing needs them, so
+	// returning frees about 8 KB per connection (measured with pprof). The
+	// request context ends when we return, so Serve gets its own.
+	go client.Serve(context.Background(), s.hub)
 }
 
 func (s *Server) handleReady(w http.ResponseWriter, r *http.Request) {

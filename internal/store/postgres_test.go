@@ -32,7 +32,13 @@ func openTestPostgres(t *testing.T) *Postgres {
 func TestPostgresContract(t *testing.T) {
 	p := openTestPostgres(t)
 	// A unique prefix per run, so reruns never see each other's rows.
-	runContract(t, p, fmt.Sprintf("t%d-", time.Now().UnixNano()))
+	runContract(t, p, fmt.Sprintf("t%d-", time.Now().UnixNano()), func(roomID string) int {
+		var n int
+		if err := p.db.QueryRow(`SELECT count(*) FROM room_ops WHERE room_id = $1`, roomID).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	})
 }
 
 func TestPostgresMigrateTwice(t *testing.T) {

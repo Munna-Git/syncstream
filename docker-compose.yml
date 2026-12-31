@@ -1,5 +1,7 @@
-# `docker compose up -d postgres`            -> just the database, for local development
-# `docker compose --profile app up --build`  -> database and server, both in Docker
+# `docker compose up -d postgres`              -> just the database, for local development
+# `docker compose --profile app up --build`    -> database and one server, both in Docker
+# `docker compose --profile multi up --build`  -> database, two servers and a Caddy proxy in front
+# (app and multi both use port 8080, so run one of them at a time)
 services:
   postgres:
     image: postgres:16-alpine
@@ -31,6 +33,36 @@ services:
     # Docker sends SIGTERM, waits this long, then kills. It must be longer
     # than SYNCSTREAM_SHUTDOWN_TIMEOUT (20s) so graceful shutdown can finish.
     stop_grace_period: 25s
+
+  # Two instances behind Caddy. Caddy routes every connection for a room to
+  # the same instance; room leases in Postgres guarantee that, even while
+  # instances stop and start, only one of them runs a room at a time.
+  app1: &multi-app
+    profiles: ["multi"]
+    build: .
+    environment:
+      SYNCSTREAM_DATABASE_URL: postgres://syncstream:syncstream@postgres:5432/syncstream?sslmode=disable
+      # Every instance must share the token secret: a token issued by one
+      # instance is checked by whichever instance the WebSocket lands on.
+      SYNCSTREAM_TOKEN_SECRET: local-only-secret-shared-by-all-instances-0123456789
+    depends_on:
+      postgres:
+        condition: service_healthy
+    stop_grace_period: 25s
+
+  app2:
+    <<: *multi-app
+
+  proxy:
+    profiles: ["multi"]
+    image: caddy:2.8-alpine
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+    depends_on:
+      - app1
+      - app2
 
 volumes:
   pgdata:

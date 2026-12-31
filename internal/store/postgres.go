@@ -16,6 +16,7 @@ import (
 	_ "github.com/lib/pq" // registers the "postgres" driver with database/sql
 
 	"github.com/Munna-Git/syncstream/internal/board"
+	"github.com/Munna-Git/syncstream/internal/lease"
 )
 
 //go:embed migrations/*.sql
@@ -173,19 +174,23 @@ func (p *Postgres) LoadRoom(ctx context.Context, roomID string) (*board.Board, [
 	return b, tail, rows.Err()
 }
 
-// AppendOps inserts ops in one statement and one transaction. ON CONFLICT DO
-// NOTHING makes it idempotent: if a previous attempt actually succeeded but
+// AppendOps inserts ops in one statement and one transaction, if l is still
+// the room's lease. ON CONFLICT DO NOTHING makes it idempotent: if a previous attempt actually succeeded but
 // we never heard back (a timeout), the retry inserts nothing new.
-func (p *Postgres) AppendOps(ctx context.Context, roomID string, ops []board.SeqOp) error {
+func (p *Postgres) AppendOps(ctx context.Context, l lease.Lease, ops []board.SeqOp) error {
 	if len(ops) == 0 {
 		return nil
 	}
+	roomID := l.Room
 	tx, err := p.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback() // does nothing after a successful Commit
 
+	if err := checkLease(ctx, tx, l); err != nil {
+		return err
+	}
 	if err := ensureRoom(ctx, tx, roomID); err != nil {
 		return err
 	}
@@ -214,17 +219,22 @@ func (p *Postgres) AppendOps(ctx context.Context, roomID string, ops []board.Seq
 	return tx.Commit()
 }
 
-// SaveSnapshot stores a board snapshot, deletes all but the newest few, and
+// SaveSnapshot stores a board snapshot (if l is still the room's lease),
+// deletes all but the newest few, and
 // deletes the ops the oldest remaining snapshot already covers (retention).
 // All in one transaction, so a crash can never leave ops deleted without the
 // snapshot that replaces them.
-func (p *Postgres) SaveSnapshot(ctx context.Context, roomID string, seq uint64, boardJSON []byte) error {
+func (p *Postgres) SaveSnapshot(ctx context.Context, l lease.Lease, seq uint64, boardJSON []byte) error {
+	roomID := l.Room
 	tx, err := p.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
 
+	if err := checkLease(ctx, tx, l); err != nil {
+		return err
+	}
 	if err := ensureRoom(ctx, tx, roomID); err != nil {
 		return err
 	}
@@ -245,6 +255,75 @@ func (p *Postgres) SaveSnapshot(ctx context.Context, roomID string, seq uint64, 
 		return err
 	}
 	return tx.Commit()
+}
+
+// checkLease is the fencing check. It locks the room's lease row until the
+// transaction ends, so a takeover by another instance waits for this write
+// to commit, and this write fails if the takeover already happened.
+func checkLease(ctx context.Context, tx *sql.Tx, l lease.Lease) error {
+	var one int
+	err := tx.QueryRowContext(ctx,
+		`SELECT 1 FROM room_leases WHERE room_id = $1 AND owner = $2 AND epoch = $3 FOR UPDATE`,
+		l.Room, l.Owner, int64(l.Epoch)).Scan(&one)
+	if errors.Is(err, sql.ErrNoRows) {
+		return lease.ErrLost
+	}
+	return err
+}
+
+// AcquireLease makes owner the room's owner for ttl, unless another instance
+// holds an unexpired lease; then it returns lease.ErrHeld and records owner
+// in wanted_by, so the holder can hand the room over.
+//
+// Expiry is compared with the database's clock (now()), never a server's, so
+// instances whose clocks disagree still agree on who owns a room.
+func (p *Postgres) AcquireLease(ctx context.Context, roomID, owner string, ttl time.Duration) (lease.Lease, error) {
+	var epoch int64
+	err := p.db.QueryRowContext(ctx,
+		`INSERT INTO room_leases (room_id, owner, epoch, expires_at)
+		 VALUES ($1, $2, 1, now() + $3::bigint * interval '1 millisecond')
+		 ON CONFLICT (room_id) DO UPDATE
+		     SET owner = EXCLUDED.owner, epoch = room_leases.epoch + 1,
+		         expires_at = EXCLUDED.expires_at, wanted_by = NULL
+		     WHERE room_leases.expires_at < now() OR room_leases.owner = EXCLUDED.owner
+		 RETURNING epoch`,
+		roomID, owner, ttl.Milliseconds()).Scan(&epoch)
+	if errors.Is(err, sql.ErrNoRows) {
+		// Held by someone else: ask them for it.
+		if _, err := p.db.ExecContext(ctx,
+			`UPDATE room_leases SET wanted_by = $2 WHERE room_id = $1 AND owner <> $2`, roomID, owner); err != nil {
+			return lease.Lease{}, err
+		}
+		return lease.Lease{}, lease.ErrHeld
+	}
+	if err != nil {
+		return lease.Lease{}, err
+	}
+	return lease.Lease{Room: roomID, Owner: owner, Epoch: uint64(epoch)}, nil
+}
+
+// RenewLease extends l by ttl. It returns lease.ErrLost if l is no longer
+// current, and handover=true if another instance has asked for the room.
+func (p *Postgres) RenewLease(ctx context.Context, l lease.Lease, ttl time.Duration) (handover bool, err error) {
+	var wanted sql.NullString
+	err = p.db.QueryRowContext(ctx,
+		`UPDATE room_leases SET expires_at = now() + $4::bigint * interval '1 millisecond'
+		 WHERE room_id = $1 AND owner = $2 AND epoch = $3
+		 RETURNING wanted_by`,
+		l.Room, l.Owner, int64(l.Epoch), ttl.Milliseconds()).Scan(&wanted)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, lease.ErrLost
+	}
+	return wanted.Valid, err
+}
+
+// ReleaseLease expires l now, so another instance can take the room at once.
+// The row stays, so the next owner's epoch is still higher.
+func (p *Postgres) ReleaseLease(ctx context.Context, l lease.Lease) error {
+	_, err := p.db.ExecContext(ctx,
+		`UPDATE room_leases SET expires_at = now() WHERE room_id = $1 AND owner = $2 AND epoch = $3`,
+		l.Room, l.Owner, int64(l.Epoch))
+	return err
 }
 
 func ensureRoom(ctx context.Context, tx *sql.Tx, roomID string) error {

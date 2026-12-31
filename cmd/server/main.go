@@ -63,6 +63,7 @@ func run(log *slog.Logger) error {
 		MaxRoomMembers: cfg.MaxRoomMembers,
 		SendBuffer:     cfg.SendBuffer,
 		IdleTimeout:    cfg.RoomIdleTimeout,
+		InstanceID:     cfg.InstanceID, // empty: realtime picks hostname plus a random suffix
 	}
 	hub := realtime.NewHub(rtCfg, st, log)
 	issuer := auth.NewIssuer(cfg.TokenSecret, cfg.TokenTTL)
@@ -95,7 +96,7 @@ func run(log *slog.Logger) error {
 
 	serveErr := make(chan error, 1)
 	go func() {
-		log.Info("listening", "addr", cfg.Addr, "dev", cfg.DevMode)
+		log.Info("listening", "addr", cfg.Addr, "dev", cfg.DevMode, "instance", hub.InstanceID())
 		serveErr <- srv.ListenAndServe()
 	}()
 	gw.SetReady(true)

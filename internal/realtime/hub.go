@@ -14,6 +14,9 @@ var (
 	ErrRoomFull     = errors.New("room is full")
 	ErrShuttingDown = errors.New("server is shutting down")
 	ErrSessionTaken = errors.New("session ID belongs to another user")
+	// ErrRoomElsewhere means another server instance runs this room. It has
+	// been asked to hand the room over, so retrying shortly will succeed.
+	ErrRoomElsewhere = errors.New("room is running on another server instance")
 )
 
 // Hub finds or creates rooms. It is the only place with a mutex, and that
@@ -93,6 +96,9 @@ func (h *Hub) detach(r *Room) {
 		metrics.RoomsActive.Dec()
 	}
 }
+
+// InstanceID is the name this server uses as the owner of room leases.
+func (h *Hub) InstanceID() string { return h.cfg.InstanceID }
 
 // Closing reports whether Shutdown has started.
 func (h *Hub) Closing() bool {

@@ -84,6 +84,11 @@ var (
 	SnapshotsSaved = newCounter("syncstream_snapshots_saved_total", "Board snapshots written to storage.")
 	PersistErrors  = newCounter("syncstream_persist_errors_total", "Failed storage writes (each one is retried).")
 	PendingDropped = newCounter("syncstream_pending_ops_dropped_total", "Unsaved operations replaced by a snapshot because storage was too slow.")
+
+	LeasesAcquired = newCounter("syncstream_leases_acquired_total", "Rooms this instance took ownership of.")
+	LeasesRefused  = newCounter("syncstream_leases_refused_total", "Room loads refused because another instance owns the room.")
+	LeasesLost     = newCounter("syncstream_leases_lost_total", "Rooms closed because another instance took them over.")
+	Handovers      = newCounter("syncstream_handovers_total", "Rooms handed over to another instance that asked for them.")
 )
 
 // Handler serves every metric in the Prometheus text format, plus three Go

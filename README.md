@@ -10,6 +10,8 @@ sync, survives restarts, and is not slowed down by anyone's bad network.
 - **Reconnect and catch up** from the last sequence number seen
 - **PostgreSQL persistence** with an op log and snapshots, written in the background
 - **Graceful shutdown**: save, tell clients to reconnect, then exit
+- **Several instances** behind Caddy: rooms routed by hash, one owner per room guaranteed by fenced leases in Postgres
+- **Measured performance**: ~19 KB heap per connection, latency histograms, pprof
 
 ## Run it
 
@@ -26,6 +28,15 @@ make run-db
 
 Open <http://localhost:8080/?room=demo> in two browser windows, pick two
 names, and double-click the board to add a note.
+
+Two instances behind a proxy, all in Docker:
+
+```bash
+make multi-up            # Postgres + 2 servers + Caddy on http://localhost:8080
+docker compose stop app1 # stop one: its rooms fail over to the other
+docker compose start app1
+make multi-down
+```
 
 ## Test it
 
@@ -68,9 +79,11 @@ internal/metrics  Prometheus counters
 internal/board    notes and ops (pure logic)
 internal/protocol message types and validation
 internal/store    in-memory and Postgres storage
+internal/lease    room ownership types shared by store and realtime
 internal/realtime connections, rooms, hub, persister
 internal/gateway  HTTP routes and WebSocket upgrade
 web/static        the browser client (plain JavaScript)
+deploy/Caddyfile  proxy config for several instances
 ```
 
 ## Configuration
@@ -85,6 +98,6 @@ In production set `SYNCSTREAM_TOKEN_SECRET` (32+ bytes) and `SYNCSTREAM_DATABASE
 
 ## Future work
 
-Several instances per room (Redis pub/sub or consistent hashing), text merging
-inside a note, op-log retention, accounts and room permissions. See
+Text merging inside a note, accounts and room permissions, a write-ahead
+option for zero loss on crashes. See
 [design.md section 14](docs/design.md#14-future-work).

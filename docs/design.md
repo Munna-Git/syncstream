@@ -39,8 +39,8 @@ without losing data.
 - **Offline editing and CRDTs.** Clients must be online to edit. See decision D1.
 - **Character-level text merging.** Two people typing in the same note at the
   same moment: the later edit replaces the earlier one.
-- **Several server instances sharing a room.** One room lives on one process.
-  Scaling out is future work (section 14).
+- **Splitting one room across instances.** Several instances are supported
+  (section 7.6), but each room runs on exactly one of them. Scaling is across rooms.
 - **User accounts.** The token endpoint issues a token for any valid name. A
   real product would put its own login in front of it.
 - **Rich content:** drawing, images, undo/redo, permissions per room.
@@ -93,7 +93,9 @@ without losing data.
 | `realtime.Client` | one connection: read, decode, rate-limit; write queued messages and pings | two goroutines per connection |
 | `realtime.Room` | owns the board, members, cursors, recent-op history; sequences and broadcasts ops | one goroutine per room |
 | `realtime.Hub` | finds or creates rooms; starts and stops them | a mutex around the rooms map only |
-| `realtime.persister` | writes ops and snapshots, with retries | one goroutine per room |
+| `realtime.persister` | writes ops and snapshots, with retries; keeps the room's lease alive | one goroutine per room |
+| `lease` | shared types for room ownership between instances | none |
+| Caddy (`deploy/Caddyfile`) | proxy in front of several instances; routes each room to one of them | separate process |
 | `board` | the notes and the rules for changing them; pure and deterministic | none |
 | `store` | Postgres and in-memory implementations of load, append, snapshot | `database/sql` pool |
 
@@ -147,11 +149,22 @@ random 0.5–3 s delay → saves everything and waits for the write → closes e
 socket with 1012 → HTTP server stops. Clients reconnect after their delay and
 receive a `replay` from the new process.
 
+### 7.6 Several instances
+
+Caddy hashes the `room` query parameter of `/ws` (rendezvous hashing), so a
+room's connections reach one instance. Before loading a room, an instance
+acquires its lease in Postgres (`room_leases`: owner, epoch, expiry by the
+database clock) and renews it every 5 s. Every write checks owner and epoch in
+the same transaction, so an instance that lost the room can no longer write
+(fencing). An instance that is refused asks for the room (`wanted_by`); the
+owner saves, releases, and sends its clients to reconnect, and routing takes
+them to the instance that asked. See [ADR 0005](decisions/0005-multiple-instances.md).
+
 ## 8. Protocol and data model
 
 The full message list and close codes are in [protocol.md](protocol.md).
 
-PostgreSQL tables: `rooms`, `room_ops (room_id, seq)` primary key,
+PostgreSQL tables: `rooms`, `room_leases (room_id)`, `room_ops (room_id, seq)` primary key,
 `room_snapshots (room_id, seq)` primary key. The primary keys make writes
 idempotent: a retried insert does nothing.
 
@@ -168,6 +181,7 @@ idempotent: a retried insert does nothing.
 | D7 | `database/sql` + `lib/pq` | pgx | Standard interface, zero transitive dependencies; switching drivers touches one file. |
 | D8 | Plain JavaScript client served from the Go binary | React + a build step | One deployable artifact; the client is a test harness, not the product. |
 | D9 | Token in the WebSocket URL query | Cookie; first-message auth | Browsers cannot set headers on WebSockets. 60 s lifetime limits leaks from logs. |
+| D10 | Several instances: route rooms by hash at the proxy, guarantee one owner with fenced leases in Postgres | Redis pub/sub relay; routing only | No new service, no extra hop per op, and correctness never depends on routing. [ADR 0005](decisions/0005-multiple-instances.md) |
 
 ## 10. Failure modes
 
@@ -188,6 +202,9 @@ idempotent: a retried insert does nothing.
 | Same page reconnects before the old socket times out | Same session, same user | Old connection closed with 4003, replaced quietly | No join/leave noise |
 | Reconnect storm after restart | n/a | Random 0.5–3 s delays; exponential backoff with jitter on errors | Load spread out |
 | Too many connections | Active connection count | New upgrades get HTTP 503 | New users wait; existing users unaffected |
+| One of several instances crashes | Its leases stop being renewed | Caddy health checks stop routing to it; after the lease expires (≤15 s) another instance takes each room | Rooms on it unavailable up to 15 s; clients retry (1013) |
+| Instance restarts or is added | Routing now points some rooms at it | It is refused, asks for the room; the owner hands over within about 5 s | Clients of those rooms reconnect once |
+| Owner cut off from the database or paused | Its renewals fail; lease expires | Another instance takes over with a higher epoch; the old owner's next write is refused and it closes the room | Ops it acknowledged after losing the lease are lost; its clients get a full `welcome` |
 
 ## 11. Limits
 
@@ -241,10 +258,9 @@ database reachable).
 
 ## 14. Future work
 
-1. **Several instances.** Route each room to one instance (consistent hashing on
-   room ID), or relay ops between instances with Redis pub/sub or Postgres
-   `LISTEN/NOTIFY`.
-2. **Text merging** inside a note (an RGA or Yjs-style CRDT for that one field).
-3. **Write-ahead option:** save each op before broadcasting it, for rooms that
+1. **Text merging** inside a note (an RGA or Yjs-style CRDT for that one field).
+2. **Write-ahead option:** save each op before broadcasting it, for rooms that
    cannot lose even 1 s, at the cost of latency.
-4. **Accounts and room permissions.**
+3. **Accounts and room permissions.**
+4. **Faster failover after a crash:** a shorter lease TTL, at the cost of more
+   renewal writes.

@@ -39,10 +39,10 @@ there were.
 ```
 cmd/server ─▶ config, auth, store, realtime, gateway, web
 gateway    ─▶ auth, metrics, protocol, realtime
-realtime   ─▶ board, protocol, metrics          (NOT store)
-store      ─▶ board
+realtime   ─▶ board, protocol, metrics, lease   (NOT store)
+store      ─▶ board, lease
 protocol   ─▶ board
-board, auth, config, metrics ─▶ standard library only
+board, auth, config, metrics, lease ─▶ standard library only
 ```
 
 Rules behind this shape:

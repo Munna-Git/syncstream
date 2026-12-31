@@ -1,4 +1,4 @@
-# Tandem design document
+# SyncStream design document
 
 | | |
 |---|---|
@@ -8,7 +8,7 @@
 
 ## 1. Summary
 
-Tandem is a real-time collaboration server written in Go. People join a room
+SyncStream is a real-time collaboration server written in Go. People join a room
 over a WebSocket, see each other's cursors live, and edit a shared board of
 sticky notes. The server gives every edit a sequence number, so all clients
 end up with the same board. It keeps the room in memory for speed and saves it

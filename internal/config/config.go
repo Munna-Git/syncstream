@@ -1,7 +1,7 @@
 // Package config loads server settings from environment variables.
 //
 // Every setting has a safe default except the token secret, which must be
-// provided in production. Set TANDEM_DEV=true for local development and a
+// provided in production. Set SYNCSTREAM_DEV=true for local development and a
 // random secret is generated for you.
 package config
 
@@ -17,22 +17,22 @@ import (
 
 // Config holds every setting the server reads at startup.
 type Config struct {
-	Addr        string // TANDEM_ADDR: address to listen on.
-	DatabaseURL string // TANDEM_DATABASE_URL: Postgres URL. Empty means in-memory storage (dev only).
-	DevMode     bool   // TANDEM_DEV: relaxes checks that only matter in production.
+	Addr        string // SYNCSTREAM_ADDR: address to listen on.
+	DatabaseURL string // SYNCSTREAM_DATABASE_URL: Postgres URL. Empty means in-memory storage (dev only).
+	DevMode     bool   // SYNCSTREAM_DEV: relaxes checks that only matter in production.
 
-	TokenSecret []byte        // TANDEM_TOKEN_SECRET: HMAC key for signing connection tokens.
-	TokenTTL    time.Duration // TANDEM_TOKEN_TTL: how long a token stays valid.
-	APIKey      string        // TANDEM_API_KEY: if set, POST /api/token requires header X-API-Key.
+	TokenSecret []byte        // SYNCSTREAM_TOKEN_SECRET: HMAC key for signing connection tokens.
+	TokenTTL    time.Duration // SYNCSTREAM_TOKEN_TTL: how long a token stays valid.
+	APIKey      string        // SYNCSTREAM_API_KEY: if set, POST /api/token requires header X-API-Key.
 
-	AllowedOrigins []string // TANDEM_ALLOWED_ORIGINS: comma-separated; empty means same host only.
-	MaxConnections int      // TANDEM_MAX_CONNECTIONS: soft cap on open WebSockets per server.
+	AllowedOrigins []string // SYNCSTREAM_ALLOWED_ORIGINS: comma-separated; empty means same host only.
+	MaxConnections int      // SYNCSTREAM_MAX_CONNECTIONS: soft cap on open WebSockets per server.
 
-	MaxRoomMembers  int           // TANDEM_MAX_ROOM_MEMBERS: connections allowed in one room.
-	SendBuffer      int           // TANDEM_SEND_BUFFER: reliable messages queued per client before it counts as too slow.
-	RoomIdleTimeout time.Duration // TANDEM_ROOM_IDLE_TIMEOUT: how long an empty room stays in memory.
+	MaxRoomMembers  int           // SYNCSTREAM_MAX_ROOM_MEMBERS: connections allowed in one room.
+	SendBuffer      int           // SYNCSTREAM_SEND_BUFFER: reliable messages queued per client before it counts as too slow.
+	RoomIdleTimeout time.Duration // SYNCSTREAM_ROOM_IDLE_TIMEOUT: how long an empty room stays in memory.
 
-	ShutdownTimeout time.Duration // TANDEM_SHUTDOWN_TIMEOUT: upper bound for graceful shutdown.
+	ShutdownTimeout time.Duration // SYNCSTREAM_SHUTDOWN_TIMEOUT: upper bound for graceful shutdown.
 }
 
 // minSecretBytes is the shortest token secret we accept. 32 bytes matches the
@@ -51,23 +51,23 @@ func load(getenv func(string) string) (Config, error) {
 	e := env{getenv: getenv, errs: &errs}
 
 	cfg := Config{
-		Addr:            e.str("TANDEM_ADDR", ":8080"),
-		DatabaseURL:     e.str("TANDEM_DATABASE_URL", ""),
-		DevMode:         e.boolean("TANDEM_DEV", false),
-		TokenTTL:        e.duration("TANDEM_TOKEN_TTL", 60*time.Second),
-		APIKey:          e.str("TANDEM_API_KEY", ""),
-		AllowedOrigins:  e.list("TANDEM_ALLOWED_ORIGINS"),
-		MaxConnections:  e.integer("TANDEM_MAX_CONNECTIONS", 10000),
-		MaxRoomMembers:  e.integer("TANDEM_MAX_ROOM_MEMBERS", 50),
-		SendBuffer:      e.integer("TANDEM_SEND_BUFFER", 256),
-		RoomIdleTimeout: e.duration("TANDEM_ROOM_IDLE_TIMEOUT", 30*time.Second),
-		ShutdownTimeout: e.duration("TANDEM_SHUTDOWN_TIMEOUT", 20*time.Second),
+		Addr:            e.str("SYNCSTREAM_ADDR", ":8080"),
+		DatabaseURL:     e.str("SYNCSTREAM_DATABASE_URL", ""),
+		DevMode:         e.boolean("SYNCSTREAM_DEV", false),
+		TokenTTL:        e.duration("SYNCSTREAM_TOKEN_TTL", 60*time.Second),
+		APIKey:          e.str("SYNCSTREAM_API_KEY", ""),
+		AllowedOrigins:  e.list("SYNCSTREAM_ALLOWED_ORIGINS"),
+		MaxConnections:  e.integer("SYNCSTREAM_MAX_CONNECTIONS", 10000),
+		MaxRoomMembers:  e.integer("SYNCSTREAM_MAX_ROOM_MEMBERS", 50),
+		SendBuffer:      e.integer("SYNCSTREAM_SEND_BUFFER", 256),
+		RoomIdleTimeout: e.duration("SYNCSTREAM_ROOM_IDLE_TIMEOUT", 30*time.Second),
+		ShutdownTimeout: e.duration("SYNCSTREAM_SHUTDOWN_TIMEOUT", 20*time.Second),
 	}
 
-	secret := getenv("TANDEM_TOKEN_SECRET")
+	secret := getenv("SYNCSTREAM_TOKEN_SECRET")
 	switch {
 	case secret != "" && len(secret) < minSecretBytes:
-		errs = append(errs, fmt.Errorf("TANDEM_TOKEN_SECRET must be at least %d bytes", minSecretBytes))
+		errs = append(errs, fmt.Errorf("SYNCSTREAM_TOKEN_SECRET must be at least %d bytes", minSecretBytes))
 	case secret != "":
 		cfg.TokenSecret = []byte(secret)
 	case cfg.DevMode:
@@ -78,16 +78,16 @@ func load(getenv func(string) string) (Config, error) {
 			errs = append(errs, fmt.Errorf("generate dev token secret: %w", err))
 		}
 	default:
-		errs = append(errs, errors.New("TANDEM_TOKEN_SECRET is required (or set TANDEM_DEV=true for local development)"))
+		errs = append(errs, errors.New("SYNCSTREAM_TOKEN_SECRET is required (or set SYNCSTREAM_DEV=true for local development)"))
 	}
 
 	if cfg.TokenTTL <= 0 {
-		errs = append(errs, errors.New("TANDEM_TOKEN_TTL must be positive"))
+		errs = append(errs, errors.New("SYNCSTREAM_TOKEN_TTL must be positive"))
 	}
 	for name, v := range map[string]int{
-		"TANDEM_MAX_CONNECTIONS":  cfg.MaxConnections,
-		"TANDEM_MAX_ROOM_MEMBERS": cfg.MaxRoomMembers,
-		"TANDEM_SEND_BUFFER":      cfg.SendBuffer,
+		"SYNCSTREAM_MAX_CONNECTIONS":  cfg.MaxConnections,
+		"SYNCSTREAM_MAX_ROOM_MEMBERS": cfg.MaxRoomMembers,
+		"SYNCSTREAM_SEND_BUFFER":      cfg.SendBuffer,
 	} {
 		if v <= 0 {
 			errs = append(errs, fmt.Errorf("%s must be positive", name))

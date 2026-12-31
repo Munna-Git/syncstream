@@ -1,4 +1,4 @@
-# Learn Tandem
+# Learn SyncStream
 
 Short notes for understanding and defending this project. Each one explains
 one idea in plain words, points at the exact code, and ends with the questions
@@ -26,7 +26,7 @@ Read them in this order. Each arrives with the batch of code it explains.
    built that way. If you cannot, reread that part.
 4. Answer the questions at the end of the note without looking.
 
-The one-sentence pitch to practise: *"Tandem is a Go WebSocket server where
+The one-sentence pitch to practise: *"SyncStream is a Go WebSocket server where
 each room is a single goroutine that orders every edit, so all clients
 converge; slow clients are isolated with bounded queues, and state is saved
 to Postgres in the background as an op log plus snapshots."*

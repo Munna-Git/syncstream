@@ -1,0 +1,36 @@
+# `docker compose up -d postgres`            -> just the database, for local development
+# `docker compose --profile app up --build`  -> database and server, both in Docker
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: syncstream
+      POSTGRES_PASSWORD: syncstream
+      POSTGRES_DB: syncstream
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U syncstream"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  app:
+    profiles: ["app"]
+    build: .
+    environment:
+      SYNCSTREAM_DEV: "true"
+      SYNCSTREAM_DATABASE_URL: postgres://syncstream:syncstream@postgres:5432/syncstream?sslmode=disable
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    # Docker sends SIGTERM, waits this long, then kills. It must be longer
+    # than SYNCSTREAM_SHUTDOWN_TIMEOUT (20s) so graceful shutdown can finish.
+    stop_grace_period: 25s
+
+volumes:
+  pgdata:

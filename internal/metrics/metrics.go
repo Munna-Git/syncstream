@@ -65,22 +65,22 @@ func newGauge(name, help string) *Gauge {
 
 // Every metric the server reports.
 var (
-	ConnectionsActive = newGauge("tandem_connections_active", "Open WebSocket connections.")
-	RoomsActive       = newGauge("tandem_rooms_active", "Rooms loaded in memory.")
+	ConnectionsActive = newGauge("syncstream_connections_active", "Open WebSocket connections.")
+	RoomsActive       = newGauge("syncstream_rooms_active", "Rooms loaded in memory.")
 
-	MessagesReceived = newCounter("tandem_messages_received_total", "Messages received from clients.")
-	MessagesQueued   = newCounter("tandem_messages_queued_total", "Messages placed in client send queues.")
-	OpsApplied       = newCounter("tandem_ops_applied_total", "Board operations accepted and given a sequence number.")
-	OpsRejected      = newCounter("tandem_ops_rejected_total", "Board operations rejected as invalid for the current board.")
+	MessagesReceived = newCounter("syncstream_messages_received_total", "Messages received from clients.")
+	MessagesQueued   = newCounter("syncstream_messages_queued_total", "Messages placed in client send queues.")
+	OpsApplied       = newCounter("syncstream_ops_applied_total", "Board operations accepted and given a sequence number.")
+	OpsRejected      = newCounter("syncstream_ops_rejected_total", "Board operations rejected as invalid for the current board.")
 
-	PresenceCoalesced = newCounter("tandem_presence_coalesced_total", "Presence updates replaced by a newer one before they were sent.")
-	SlowClientKicks   = newCounter("tandem_slow_client_disconnects_total", "Clients disconnected because their send queue was full.")
-	RateLimitKicks    = newCounter("tandem_rate_limit_disconnects_total", "Clients disconnected for sending too many messages.")
+	PresenceCoalesced = newCounter("syncstream_presence_coalesced_total", "Presence updates replaced by a newer one before they were sent.")
+	SlowClientKicks   = newCounter("syncstream_slow_client_disconnects_total", "Clients disconnected because their send queue was full.")
+	RateLimitKicks    = newCounter("syncstream_rate_limit_disconnects_total", "Clients disconnected for sending too many messages.")
 
-	OpsPersisted   = newCounter("tandem_ops_persisted_total", "Operations written to storage.")
-	SnapshotsSaved = newCounter("tandem_snapshots_saved_total", "Board snapshots written to storage.")
-	PersistErrors  = newCounter("tandem_persist_errors_total", "Failed storage writes (each one is retried).")
-	PendingDropped = newCounter("tandem_pending_ops_dropped_total", "Unsaved operations replaced by a snapshot because storage was too slow.")
+	OpsPersisted   = newCounter("syncstream_ops_persisted_total", "Operations written to storage.")
+	SnapshotsSaved = newCounter("syncstream_snapshots_saved_total", "Board snapshots written to storage.")
+	PersistErrors  = newCounter("syncstream_persist_errors_total", "Failed storage writes (each one is retried).")
+	PendingDropped = newCounter("syncstream_pending_ops_dropped_total", "Unsaved operations replaced by a snapshot because storage was too slow.")
 )
 
 // Handler serves every metric in the Prometheus text format, plus two Go

@@ -5,7 +5,7 @@
 ## 1. External dependencies (other people's code)
 
 Go modules are declared in `go.mod`. `go.sum` records a cryptographic hash of
-each module, so a download that was tampered with is rejected. Tandem has only
+each module, so a download that was tampered with is rejected. SyncStream has only
 two external modules, on purpose:
 
 | Module | Why we need it | Why this one |

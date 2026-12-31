@@ -12,7 +12,7 @@ func fakeEnv(m map[string]string) func(string) string {
 }
 
 func TestDefaultsInDevMode(t *testing.T) {
-	cfg, err := load(fakeEnv(map[string]string{"TANDEM_DEV": "true"}))
+	cfg, err := load(fakeEnv(map[string]string{"SYNCSTREAM_DEV": "true"}))
 	if err != nil {
 		t.Fatalf("load: %v", err)
 	}
@@ -29,12 +29,12 @@ func TestDefaultsInDevMode(t *testing.T) {
 
 func TestOverrides(t *testing.T) {
 	cfg, err := load(fakeEnv(map[string]string{
-		"TANDEM_TOKEN_SECRET":     strings.Repeat("s", 32),
-		"TANDEM_ADDR":             ":9000",
-		"TANDEM_SEND_BUFFER":      "64",
-		"TANDEM_TOKEN_TTL":        "2m",
-		"TANDEM_ALLOWED_ORIGINS":  "https://a.com, https://b.com ,",
-		"TANDEM_MAX_ROOM_MEMBERS": "10",
+		"SYNCSTREAM_TOKEN_SECRET":     strings.Repeat("s", 32),
+		"SYNCSTREAM_ADDR":             ":9000",
+		"SYNCSTREAM_SEND_BUFFER":      "64",
+		"SYNCSTREAM_TOKEN_TTL":        "2m",
+		"SYNCSTREAM_ALLOWED_ORIGINS":  "https://a.com, https://b.com ,",
+		"SYNCSTREAM_MAX_ROOM_MEMBERS": "10",
 	}))
 	if err != nil {
 		t.Fatalf("load: %v", err)
@@ -53,11 +53,11 @@ func TestErrors(t *testing.T) {
 		env  map[string]string
 		want string
 	}{
-		{"missing secret in production", map[string]string{}, "TANDEM_TOKEN_SECRET is required"},
-		{"short secret", map[string]string{"TANDEM_TOKEN_SECRET": "short"}, "at least 32 bytes"},
-		{"bad number", map[string]string{"TANDEM_DEV": "true", "TANDEM_SEND_BUFFER": "lots"}, "not a whole number"},
-		{"bad duration", map[string]string{"TANDEM_DEV": "true", "TANDEM_TOKEN_TTL": "soon"}, "not a duration"},
-		{"zero buffer", map[string]string{"TANDEM_DEV": "true", "TANDEM_SEND_BUFFER": "0"}, "must be positive"},
+		{"missing secret in production", map[string]string{}, "SYNCSTREAM_TOKEN_SECRET is required"},
+		{"short secret", map[string]string{"SYNCSTREAM_TOKEN_SECRET": "short"}, "at least 32 bytes"},
+		{"bad number", map[string]string{"SYNCSTREAM_DEV": "true", "SYNCSTREAM_SEND_BUFFER": "lots"}, "not a whole number"},
+		{"bad duration", map[string]string{"SYNCSTREAM_DEV": "true", "SYNCSTREAM_TOKEN_TTL": "soon"}, "not a duration"},
+		{"zero buffer", map[string]string{"SYNCSTREAM_DEV": "true", "SYNCSTREAM_SEND_BUFFER": "0"}, "must be positive"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

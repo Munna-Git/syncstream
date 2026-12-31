@@ -17,8 +17,8 @@ func TestHandlerPrintsMetrics(t *testing.T) {
 	body := rec.Body.String()
 
 	for _, want := range []string{
-		"# TYPE tandem_ops_applied_total counter",
-		"# TYPE tandem_connections_active gauge",
+		"# TYPE syncstream_ops_applied_total counter",
+		"# TYPE syncstream_connections_active gauge",
 		"go_goroutines ",
 	} {
 		if !strings.Contains(body, want) {

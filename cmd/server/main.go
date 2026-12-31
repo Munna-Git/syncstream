@@ -11,12 +11,12 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/munna/tandem/internal/auth"
-	"github.com/munna/tandem/internal/config"
-	"github.com/munna/tandem/internal/gateway"
-	"github.com/munna/tandem/internal/realtime"
-	"github.com/munna/tandem/internal/store"
-	"github.com/munna/tandem/web"
+	"github.com/Munna-Git/syncstream/internal/auth"
+	"github.com/Munna-Git/syncstream/internal/config"
+	"github.com/Munna-Git/syncstream/internal/gateway"
+	"github.com/Munna-Git/syncstream/internal/realtime"
+	"github.com/Munna-Git/syncstream/internal/store"
+	"github.com/Munna-Git/syncstream/web"
 )
 
 // storage is what main needs from either store implementation.

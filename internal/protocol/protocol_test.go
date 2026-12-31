@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/munna/tandem/internal/board"
+	"github.com/Munna-Git/syncstream/internal/board"
 )
 
 func TestDecodeInbound(t *testing.T) {

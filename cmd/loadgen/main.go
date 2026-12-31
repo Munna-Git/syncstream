@@ -31,8 +31,8 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"github.com/munna/tandem/internal/board"
-	"github.com/munna/tandem/internal/protocol"
+	"github.com/Munna-Git/syncstream/internal/board"
+	"github.com/Munna-Git/syncstream/internal/protocol"
 )
 
 type options struct {

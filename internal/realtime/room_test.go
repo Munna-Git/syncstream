@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/munna/tandem/internal/board"
-	"github.com/munna/tandem/internal/protocol"
-	"github.com/munna/tandem/internal/store"
+	"github.com/Munna-Git/syncstream/internal/board"
+	"github.com/Munna-Git/syncstream/internal/protocol"
+	"github.com/Munna-Git/syncstream/internal/store"
 )
 
 func TestJoinGetsWelcome(t *testing.T) {

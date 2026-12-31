@@ -1,4 +1,4 @@
-module github.com/munna/tandem
+module github.com/Munna-Git/syncstream
 
 go 1.24
 

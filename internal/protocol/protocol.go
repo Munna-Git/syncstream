@@ -11,7 +11,7 @@ import (
 	"fmt"
 	"regexp"
 
-	"github.com/munna/tandem/internal/board"
+	"github.com/Munna-Git/syncstream/internal/board"
 )
 
 // Client → server message types.

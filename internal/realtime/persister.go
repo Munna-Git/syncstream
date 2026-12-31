@@ -6,8 +6,8 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/munna/tandem/internal/board"
-	"github.com/munna/tandem/internal/metrics"
+	"github.com/Munna-Git/syncstream/internal/board"
+	"github.com/Munna-Git/syncstream/internal/metrics"
 )
 
 // persistJob is one unit of work for the persister: ops to append, then

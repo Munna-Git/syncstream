@@ -17,7 +17,7 @@ import (
 	"sort"
 	"sync"
 
-	"github.com/munna/tandem/internal/board"
+	"github.com/Munna-Git/syncstream/internal/board"
 )
 
 // Memory keeps everything in maps. Data is lost when the process exits.

@@ -6,7 +6,7 @@ import (
 	"log/slog"
 	"sync"
 
-	"github.com/munna/tandem/internal/metrics"
+	"github.com/Munna-Git/syncstream/internal/metrics"
 )
 
 // Errors returned by Hub.Join.

@@ -9,8 +9,8 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"github.com/munna/tandem/internal/metrics"
-	"github.com/munna/tandem/internal/protocol"
+	"github.com/Munna-Git/syncstream/internal/metrics"
+	"github.com/Munna-Git/syncstream/internal/protocol"
 )
 
 // Client is one WebSocket connection. Its user and room come from the token

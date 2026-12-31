@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/munna/tandem/internal/board"
+	"github.com/Munna-Git/syncstream/internal/board"
 )
 
 func TestHistory(t *testing.T) {

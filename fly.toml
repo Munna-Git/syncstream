@@ -1,0 +1,29 @@
+# Fly.io deployment. Steps: `fly launch --no-deploy` (keep this file), create a
+# Postgres (Fly Postgres or Neon), then:
+#   fly secrets set SYNCSTREAM_TOKEN_SECRET=$(openssl rand -hex 32) SYNCSTREAM_DATABASE_URL=...
+#   fly deploy
+app = "syncstream-demo" # change to your app name
+primary_region = "bom"
+
+[build]
+
+[env]
+  SYNCSTREAM_ADDR = ":8080"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "off" # WebSocket servers should not be stopped while people are connected
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    method = "GET"
+    path = "/readyz"
+    interval = "10s"
+    timeout = "2s"
+    grace_period = "10s"
+
+# Fly sends SIGTERM, then waits kill_timeout before killing. Longer than
+# SYNCSTREAM_SHUTDOWN_TIMEOUT so rooms can save and tell clients to reconnect.
+kill_signal = "SIGTERM"
+kill_timeout = 25

@@ -1,0 +1,46 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: syncstream
+          POSTGRES_PASSWORD: syncstream
+          POSTGRES_DB: syncstream
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U syncstream"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 15
+    env:
+      SYNCSTREAM_TEST_DATABASE_URL: postgres://syncstream:syncstream@localhost:5432/syncstream?sslmode=disable
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Formatting
+        run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
+      - name: Vet
+        run: go vet ./...
+      - name: Tests (race detector, real Postgres)
+        run: go test -race -count=1 ./...
+      - name: Build
+        run: go build ./...
+
+  docker:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build -t syncstream:${{ github.sha }} .

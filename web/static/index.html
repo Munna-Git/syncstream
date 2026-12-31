@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SyncStream</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Join screen: pick a name and a room. -->
+  <main id="join" class="join">
+    <form id="join-form" class="join-card">
+      <h1>SyncStream</h1>
+      <p class="lede">A shared board with live cursors. Open the same room in two windows to see it sync.</p>
+      <label>Your name
+        <input id="name" name="name" maxlength="32" pattern="[A-Za-z0-9_\-]{1,32}" required autocomplete="off" placeholder="asha">
+      </label>
+      <label>Room
+        <input id="room" name="room" maxlength="64" pattern="[a-z0-9][a-z0-9\-]{0,63}" required autocomplete="off" placeholder="demo">
+      </label>
+      <button type="submit">Join room</button>
+      <p id="join-error" class="error" role="alert"></p>
+    </form>
+  </main>
+
+  <!-- The board. -->
+  <div id="app" class="app" hidden>
+    <header class="bar">
+      <strong class="brand">SyncStream</strong>
+      <span id="room-name" class="room-name"></span>
+      <span id="status" class="status" data-state="connecting">connecting</span>
+      <span class="hint">Double-click to add a note</span>
+      <ul id="members" class="members" aria-label="People in this room"></ul>
+      <button id="share" class="share" type="button">Copy link</button>
+    </header>
+    <div id="viewport" class="viewport">
+      <div id="board" class="board"></div>
+    </div>
+    <div id="toast" class="toast" role="status"></div>
+  </div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

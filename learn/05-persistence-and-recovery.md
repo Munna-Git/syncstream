@@ -5,7 +5,9 @@
 ## What is stored (`internal/store/migrations/001_init.sql`)
 
 - `room_ops`: every accepted op. Primary key `(room_id, seq)`.
-- `room_snapshots`: the whole board at some seq. The newest 3 are kept.
+- `room_snapshots`: the whole board at some seq. The newest 3 are kept, and
+  ops at or below the oldest of them are deleted in the same transaction
+  (retention): no load can ever need them.
 
 **Loading a room** = newest snapshot, then every op with a higher seq, applied
 in order (`room.go: load`). The snapshot keeps loading fast; the ops make it exact.

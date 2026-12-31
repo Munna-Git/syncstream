@@ -33,6 +33,8 @@ type Config struct {
 	RoomIdleTimeout time.Duration // SYNCSTREAM_ROOM_IDLE_TIMEOUT: how long an empty room stays in memory.
 
 	ShutdownTimeout time.Duration // SYNCSTREAM_SHUTDOWN_TIMEOUT: upper bound for graceful shutdown.
+
+	DebugAddr string // SYNCSTREAM_DEBUG_ADDR: if set, serve Go profiling (pprof) here, e.g. localhost:6060.
 }
 
 // minSecretBytes is the shortest token secret we accept. 32 bytes matches the
@@ -62,6 +64,7 @@ func load(getenv func(string) string) (Config, error) {
 		SendBuffer:      e.integer("SYNCSTREAM_SEND_BUFFER", 256),
 		RoomIdleTimeout: e.duration("SYNCSTREAM_ROOM_IDLE_TIMEOUT", 30*time.Second),
 		ShutdownTimeout: e.duration("SYNCSTREAM_SHUTDOWN_TIMEOUT", 20*time.Second),
+		DebugAddr:       e.str("SYNCSTREAM_DEBUG_ADDR", ""),
 	}
 
 	secret := getenv("SYNCSTREAM_TOKEN_SECRET")

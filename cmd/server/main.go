@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	_ "net/http/pprof" // registers /debug/pprof/ on http.DefaultServeMux, served only on SYNCSTREAM_DEBUG_ADDR
 	"os"
 	"os/signal"
 	"syscall"
@@ -78,6 +79,18 @@ func run(log *slog.Logger) error {
 		Handler:           gw.Handler(),
 		ReadHeaderTimeout: 5 * time.Second, // protects against clients that send headers very slowly
 		IdleTimeout:       60 * time.Second,
+	}
+
+	if cfg.DebugAddr != "" {
+		// Profiling runs on its own address, never on the public one: it
+		// reveals internals and can be expensive. Bind it to localhost and
+		// reach it through an SSH tunnel on a real server.
+		go func() {
+			log.Info("profiling enabled", "addr", cfg.DebugAddr)
+			if err := http.ListenAndServe(cfg.DebugAddr, nil); err != nil {
+				log.Error("profiling server", "err", err)
+			}
+		}()
 	}
 
 	serveErr := make(chan error, 1)

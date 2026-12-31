@@ -54,7 +54,7 @@ to tell: a test exposed it, a measurement confirmed it.
 
 ## Backpressure on the way in
 
-If a room's inbox (1024) fills up, readPump simply waits. While it waits it
+If a room's inbox (256 messages) fills up, readPump simply waits. While it waits it
 does not read from the socket, the kernel's receive buffer fills, and TCP
 tells the sender to slow down. Blocking is the right tool here because it
 slows only the sender, which is the one causing the load.

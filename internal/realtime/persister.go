@@ -112,9 +112,11 @@ func (p *persister) retry(what string, fn func(context.Context) error) bool {
 	backoff := 100 * time.Millisecond
 	for {
 		ctx, cancel := context.WithTimeout(p.ctx, 5*time.Second)
+		start := time.Now()
 		err := fn(ctx)
 		cancel()
 		if err == nil {
+			metrics.PersistDuration.Observe(time.Since(start))
 			return true
 		}
 		metrics.PersistErrors.Inc()

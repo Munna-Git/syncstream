@@ -22,6 +22,9 @@ func TestDefaultsInDevMode(t *testing.T) {
 	if len(cfg.TokenSecret) != minSecretBytes {
 		t.Errorf("dev mode should generate a %d-byte secret, got %d", minSecretBytes, len(cfg.TokenSecret))
 	}
+	if cfg.DebugAddr != "" {
+		t.Errorf("profiling must be off by default, got DebugAddr %q", cfg.DebugAddr)
+	}
 	if cfg.TokenTTL != time.Minute {
 		t.Errorf("TokenTTL = %v, want 1m", cfg.TokenTTL)
 	}

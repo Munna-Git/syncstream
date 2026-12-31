@@ -199,7 +199,9 @@ idempotent: a retried insert does nothing.
 | Members per room | 50 (configurable) | Fan-out cost grows with room size |
 | Reliable queue per client | 256 messages | Bounds memory per slow client |
 | Kernel send buffer per socket | 64 KB | Makes slowness visible to the room quickly, and caps kernel memory |
-| History for replay | 1,000 ops per room | Bounds memory; older reconnects get the full board |
+| History for replay | 1,000 ops per room, grown on demand | Bounds memory; older reconnects get the full board |
+| Room inbox | 256 messages | Absorbs bursts; when full, senders wait |
+| Saved snapshots | newest 3 per room; ops older than the oldest are deleted | Storage stays bounded per room |
 | Token lifetime | 60 s | Limits damage from a leaked URL |
 
 ## 12. Security
@@ -218,9 +220,12 @@ idempotent: a retried insert does nothing.
 **Metrics** at `/metrics` (Prometheus format): active connections and rooms,
 messages received and queued, ops applied and rejected, presence updates
 coalesced, slow-client and rate-limit disconnects, ops and snapshots saved,
-storage errors, goroutines, heap. **Logs** are JSON via `log/slog`, with
-room and user on every line. **Health:** `/healthz` (process alive) and
-`/readyz` (accepting traffic and database reachable).
+storage errors, goroutines, heap and stack memory, plus two latency
+histograms: op handling inside the room, and storage writes. **Profiling:**
+Go's pprof on a separate, private address when `SYNCSTREAM_DEBUG_ADDR` is set.
+**Logs** are JSON via `log/slog`, with room and user on every line.
+**Health:** `/healthz` (process alive) and `/readyz` (accepting traffic and
+database reachable).
 
 **Tests**
 
@@ -240,7 +245,6 @@ room and user on every line. **Health:** `/healthz` (process alive) and
    room ID), or relay ops between instances with Redis pub/sub or Postgres
    `LISTEN/NOTIFY`.
 2. **Text merging** inside a note (an RGA or Yjs-style CRDT for that one field).
-3. **Retention:** delete ops older than the oldest kept snapshot.
-4. **Write-ahead option:** save each op before broadcasting it, for rooms that
+3. **Write-ahead option:** save each op before broadcasting it, for rooms that
    cannot lose even 1 s, at the cost of latency.
-5. **Accounts and room permissions.**
+4. **Accounts and room permissions.**

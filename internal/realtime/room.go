@@ -59,6 +59,7 @@ type joinReq struct {
 type inbound struct {
 	c   *Client
 	msg protocol.Inbound
+	at  time.Time // when the room was handed the message, for the latency metric
 }
 
 var errRoomGone = errors.New("room closed")
@@ -72,7 +73,7 @@ func newRoom(id string, h *Hub) *Room {
 		log:     h.log.With("room", id),
 		joinCh:  make(chan joinReq),
 		leaveCh: make(chan *Client),
-		inbox:   make(chan inbound, 1024),
+		inbox:   make(chan inbound, 256),
 		stopCh:  make(chan struct{}),
 		done:    make(chan struct{}),
 		members: make(map[string]*Client),
@@ -102,7 +103,7 @@ func (r *Room) join(ctx context.Context, c *Client, lastSeq uint64) error {
 // sender down: backpressure on the way in is simply waiting.
 func (r *Room) submit(c *Client, msg protocol.Inbound) bool {
 	select {
-	case r.inbox <- inbound{c: c, msg: msg}:
+	case r.inbox <- inbound{c: c, msg: msg, at: time.Now()}:
 		return true
 	case <-r.done:
 		return false
@@ -153,7 +154,7 @@ func (r *Room) run() {
 				r.remove(c, protocol.CloseNormal, "")
 			}
 		case in := <-r.inbox:
-			r.handleInbound(in.c, in.msg)
+			r.handleInbound(in)
 		case <-presenceTick.C:
 			r.flushPresence()
 		case <-flushTick.C:
@@ -230,7 +231,8 @@ func (r *Room) handleJoin(c *Client, lastSeq uint64) error {
 	return nil
 }
 
-func (r *Room) handleInbound(c *Client, msg protocol.Inbound) {
+func (r *Room) handleInbound(in inbound) {
+	c, msg := in.c, in.msg
 	if r.members[c.session] != c {
 		return // from a connection that was replaced or removed; ignore
 	}
@@ -239,13 +241,13 @@ func (r *Room) handleInbound(c *Client, msg protocol.Inbound) {
 		r.cursors[c.session] = &protocol.Point{X: msg.X, Y: msg.Y}
 		r.presenceDirty = true
 	case protocol.TypeOp:
-		r.applyOp(c, msg.ClientSeq, *msg.Op)
+		r.applyOp(c, msg.ClientSeq, *msg.Op, in.at)
 	}
 }
 
 // applyOp is the heart of the system: validate against the board, give the
 // op the next sequence number, broadcast it, and queue it for saving.
-func (r *Room) applyOp(c *Client, clientSeq uint64, op board.Op) {
+func (r *Room) applyOp(c *Client, clientSeq uint64, op board.Op, receivedAt time.Time) {
 	next := r.board.Seq + 1
 	if err := r.board.Apply(next, op); err != nil {
 		metrics.OpsRejected.Inc()
@@ -262,6 +264,7 @@ func (r *Room) applyOp(c *Client, clientSeq uint64, op board.Op) {
 	// Encode once, send the same bytes to everyone. With 50 members this is
 	// one json.Marshal instead of 50.
 	r.broadcast(protocol.Op(so))
+	metrics.OpLatency.Observe(time.Since(receivedAt))
 
 	if r.sinceSnapshot >= r.cfg.SnapshotEvery {
 		r.needSnapshot = true

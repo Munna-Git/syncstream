@@ -8,20 +8,24 @@ import "github.com/Munna-Git/syncstream/internal/board"
 //
 // Ops are added in sequence order with no gaps, so the op with sequence
 // number s sits at a position we can compute instead of searching for.
+//
+// The buffer grows as ops arrive and only becomes a ring once it reaches
+// size, so a quiet room does not reserve space for 1,000 ops it never has.
 type history struct {
 	buf   []board.SeqOp
+	size  int // capacity once full
 	start int // index of the oldest op
 	n     int // how many slots are filled
 }
 
 func newHistory(size int) *history {
-	return &history{buf: make([]board.SeqOp, size)}
+	return &history{size: size}
 }
 
 // add appends op, overwriting the oldest one when full.
 func (h *history) add(op board.SeqOp) {
-	if h.n < len(h.buf) {
-		h.buf[(h.start+h.n)%len(h.buf)] = op
+	if len(h.buf) < h.size {
+		h.buf = append(h.buf, op) // still growing: start stays 0
 		h.n++
 		return
 	}

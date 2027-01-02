@@ -30,6 +30,12 @@ import (
 type Memory struct {
 	mu    sync.Mutex
 	rooms map[string]*memRoom
+
+	// Accounts (memory_accounts.go).
+	users      map[int64]*memUser
+	userByName map[string]int64 // lower-case username -> id
+	nextUserID int64
+	sessions   map[string]memSession // by token hash
 }
 
 // snapshotsKept is how many snapshots per room both stores keep. Ops at or
@@ -46,6 +52,11 @@ type memRoom struct {
 	leaseEpoch   uint64
 	leaseExpires time.Time
 	wantedBy     string // an instance that asked for the room while it was held
+
+	// Ownership and permissions (memory_accounts.go).
+	ownerID int64
+	private bool
+	members map[int64]string // user id -> role
 }
 
 // holds reports whether l is the room's current lease.
@@ -60,13 +71,18 @@ type memSnapshot struct {
 
 // NewMemory returns an empty in-memory store.
 func NewMemory() *Memory {
-	return &Memory{rooms: make(map[string]*memRoom)}
+	return &Memory{
+		rooms:      make(map[string]*memRoom),
+		users:      make(map[int64]*memUser),
+		userByName: make(map[string]int64),
+		sessions:   make(map[string]memSession),
+	}
 }
 
 func (m *Memory) room(id string) *memRoom {
 	r, ok := m.rooms[id]
 	if !ok {
-		r = &memRoom{ops: make(map[uint64]board.SeqOp)}
+		r = &memRoom{ops: make(map[uint64]board.SeqOp), members: make(map[int64]string)}
 		m.rooms[id] = r
 	}
 	return r

@@ -19,6 +19,7 @@ import (
 
 	"github.com/gorilla/websocket"
 
+	"github.com/Munna-Git/syncstream/internal/accounts"
 	"github.com/Munna-Git/syncstream/internal/auth"
 	"github.com/Munna-Git/syncstream/internal/metrics"
 	"github.com/Munna-Git/syncstream/internal/protocol"
@@ -32,8 +33,11 @@ type Pinger interface {
 
 // Options configures the gateway.
 type Options struct {
-	APIKey         string   // if set, POST /api/token requires header X-API-Key
-	AllowedOrigins []string // browser origins allowed to open WebSockets; empty = same host only
+	Accounts       *accounts.Service // sign-up, login, sessions and room permissions (required)
+	AllowGuests    bool              // let people without an account join rooms that allow it
+	TrustProxy     bool              // behind our own proxy: trust X-Forwarded-For and X-Forwarded-Proto
+	APIKey         string            // if set, a backend sending X-API-Key may get a token for any user and role
+	AllowedOrigins []string          // browser origins allowed to open WebSockets; empty = same host only
 	MaxConnections int
 	Realtime       realtime.Config
 	WebFiles       fs.FS // static files for the browser client; nil to serve none
@@ -44,18 +48,20 @@ var writeBufferPool = &sync.Pool{}
 
 // Server holds the HTTP handlers.
 type Server struct {
-	opts     Options
-	hub      *realtime.Hub
-	issuer   *auth.Issuer
-	db       Pinger
-	log      *slog.Logger
-	upgrader websocket.Upgrader
-	ready    atomic.Bool
+	opts         Options
+	loginLimiter *ipLimiter
+	hub          *realtime.Hub
+	issuer       *auth.Issuer
+	db           Pinger
+	log          *slog.Logger
+	upgrader     websocket.Upgrader
+	ready        atomic.Bool
 }
 
 // New builds a gateway. Call SetReady(true) once the server is listening.
 func New(opts Options, hub *realtime.Hub, issuer *auth.Issuer, db Pinger, log *slog.Logger) *Server {
-	s := &Server{opts: opts, hub: hub, issuer: issuer, db: db, log: log}
+	s := &Server{opts: opts, hub: hub, issuer: issuer, db: db, log: log,
+		loginLimiter: newIPLimiter(1.0/6, 10)}
 	s.upgrader = websocket.Upgrader{
 		// Memory per connection matters when there are thousands of them.
 		// The read buffer lives as long as the connection, so it is kept
@@ -78,6 +84,7 @@ func (s *Server) SetReady(ok bool) { s.ready.Store(ok) }
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /api/token", s.handleToken)
+	s.registerAccountRoutes(mux)
 	mux.HandleFunc("GET /ws", s.handleWebSocket)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte("ok\n")) })
 	mux.HandleFunc("GET /readyz", s.handleReady)
@@ -89,40 +96,87 @@ func (s *Server) Handler() http.Handler {
 }
 
 type tokenRequest struct {
-	User string `json:"user"`
 	Room string `json:"room"`
+	Name string `json:"name"` // guests: display name, becomes guest-<name>
+	User string `json:"user"` // API-key callers only
+	Role string `json:"role"` // API-key callers only; default editor
 }
 
 type tokenResponse struct {
 	Token     string    `json:"token"`
 	ExpiresAt time.Time `json:"expires_at"`
+	User      string    `json:"user"`
+	Role      string    `json:"role"`
 }
 
-// handleToken issues a short-lived token for one user and one room.
+// handleToken issues a short-lived token for one room. Who you are decides
+// your name and role, in this order:
+//
+//  1. a backend with the right X-API-Key: any user and role it asks for
+//  2. a signed-in user (session cookie): their username, role from room permissions
+//  3. a guest (if allowed): guest-<name>, only for rooms open to guests
 func (s *Server) handleToken(w http.ResponseWriter, r *http.Request) {
-	if s.opts.APIKey != "" {
+	var req tokenRequest
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+
+	if key := r.Header.Get("X-API-Key"); key != "" && s.opts.APIKey != "" {
 		// Constant-time comparison, for the same reason as in auth.Verify.
-		got := r.Header.Get("X-API-Key")
-		if subtle.ConstantTimeCompare([]byte(got), []byte(s.opts.APIKey)) != 1 {
-			writeError(w, http.StatusUnauthorized, "missing or wrong X-API-Key")
+		if subtle.ConstantTimeCompare([]byte(key), []byte(s.opts.APIKey)) != 1 {
+			writeError(w, http.StatusUnauthorized, "wrong X-API-Key")
+			return
+		}
+		role := req.Role
+		if role == "" {
+			role = auth.RoleEditor
+		}
+		s.issue(w, req.User, req.Room, role)
+		return
+	}
+
+	if !auth.ValidRoom(req.Room) {
+		writeError(w, http.StatusBadRequest, "room: lowercase letters, digits and -")
+		return
+	}
+	user := s.sessionUser(r)
+	name := ""
+	if user != nil {
+		name = user.Username
+	} else {
+		if !s.opts.AllowGuests {
+			writeError(w, http.StatusUnauthorized, "sign in to join rooms")
+			return
+		}
+		var err error
+		if name, err = accounts.GuestName(req.Name); err != nil {
+			writeError(w, http.StatusBadRequest, "name: 1-26 letters, digits, - or _")
 			return
 		}
 	}
-	var req tokenRequest
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "body must be JSON like {\"user\":\"asha\",\"room\":\"demo\"}")
+	role, err := s.opts.Accounts.RoleIn(r.Context(), user, req.Room)
+	if errors.Is(err, accounts.ErrForbidden) && user == nil {
+		writeError(w, http.StatusForbidden, "this room is private: sign in with an invited account")
 		return
 	}
-	token, exp, err := s.issuer.Issue(req.User, req.Room)
+	if err != nil {
+		writeAccountsError(w, err)
+		return
+	}
+	s.issue(w, name, req.Room, role)
+}
+
+func (s *Server) issue(w http.ResponseWriter, user, room, role string) {
+	token, exp, err := s.issuer.Issue(user, room, role)
 	if errors.Is(err, auth.ErrInvalidName) {
-		writeError(w, http.StatusBadRequest, "user: 1-32 letters, digits, - or _; room: lowercase letters, digits and -")
+		writeError(w, http.StatusBadRequest, "user: 1-32 letters, digits, - or _; room: lowercase letters, digits and -; role: owner, editor or viewer")
 		return
 	}
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "could not issue token")
 		return
 	}
-	writeJSON(w, http.StatusOK, tokenResponse{Token: token, ExpiresAt: exp})
+	writeJSON(w, http.StatusOK, tokenResponse{Token: token, ExpiresAt: exp, User: user, Role: role})
 }
 
 // handleWebSocket checks the token, upgrades the connection, and hands it to
@@ -157,7 +211,7 @@ func (s *Server) handleWebSocket(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	client := realtime.NewClient(conn, claims.User, claims.Room, s.opts.Realtime, s.log)
+	client := realtime.NewClient(conn, claims.User, claims.Room, claims.Role, s.opts.Realtime, s.log)
 	// Run the connection on its own goroutine and return from the handler.
 	// While a handler runs, net/http keeps that connection's request state
 	// and its 4 KB read buffer alive; after a hijack nothing needs them, so

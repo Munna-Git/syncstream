@@ -37,10 +37,11 @@ Arrows mean "imports". There are no cycles, and Go would refuse to compile if
 there were.
 
 ```
-cmd/server ─▶ config, auth, store, realtime, gateway, web
-gateway    ─▶ auth, metrics, protocol, realtime
+cmd/server ─▶ config, accounts, auth, store, realtime, gateway, web
+gateway    ─▶ accounts, auth, metrics, protocol, realtime
+accounts   ─▶ auth
 realtime   ─▶ board, protocol, metrics, lease   (NOT store)
-store      ─▶ board, lease
+store      ─▶ board, lease, accounts (its types and errors)
 protocol   ─▶ board
 board, auth, config, metrics, lease ─▶ standard library only
 ```

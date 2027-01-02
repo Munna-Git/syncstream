@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Munna-Git/syncstream/internal/auth"
 	"github.com/Munna-Git/syncstream/internal/board"
 	"github.com/Munna-Git/syncstream/internal/metrics"
 	"github.com/Munna-Git/syncstream/internal/protocol"
@@ -370,4 +371,35 @@ func TestOpLatencyIsRecorded(t *testing.T) {
 	if metrics.OpLatency.Count() != before+1 {
 		t.Fatal("applying an op should record one latency observation")
 	}
+}
+
+// Viewers see everything live but cannot change the board, whatever their
+// page sends.
+func TestViewerCannotEdit(t *testing.T) {
+	h := newTestHub(t, testConfig(), nil)
+	viewer := NewClient(nil, "dev", "r1", auth.RoleViewer, h.cfg, h.log)
+	viewer.session = "sess-view"
+	editor := newTestClient(h, "carol", "r1", "sess-edit")
+	r := mustJoin(t, h, viewer, 0)
+	mustJoin(t, h, editor, 0)
+	if m := recv(t, viewer); m.You.Role != auth.RoleViewer {
+		t.Fatalf("welcome should tell the page its role, got %+v", m.You)
+	}
+	recv(t, editor)
+
+	sendOp(r, viewer, 1, createNote("n1"))
+	if m := recvType(t, viewer, protocol.TypeOpRejected); m.Reason != "forbidden" {
+		t.Fatalf("viewer op: got %+v, want op_rejected forbidden", m)
+	}
+	// The editor's op still works, and the viewer receives it.
+	sendOp(r, editor, 1, createNote("n2"))
+	if m := recvType(t, viewer, protocol.TypeOp); m.Seq != 1 || m.Op.ID != "n2" {
+		t.Fatalf("viewer should see the editor's op as seq 1, got %+v", m)
+	}
+	// Viewers may still move their cursor.
+	r.submit(viewer, protocol.Inbound{Type: protocol.TypeCursor, X: 5, Y: 5})
+	eventually(t, "viewer cursor to be published", func() bool {
+		msg := editor.q.takeEphemeral()
+		return msg != nil && strings.Contains(string(msg), `"user":"dev"`) && strings.Contains(string(msg), `"cursor"`)
+	})
 }

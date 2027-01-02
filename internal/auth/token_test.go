@@ -17,7 +17,7 @@ func TestIssueAndVerify(t *testing.T) {
 	now := time.Unix(1_700_000_000, 0)
 	i := newTestIssuer(now)
 
-	tok, exp, err := i.Issue("asha", "design-review")
+	tok, exp, err := i.Issue("asha", "design-review", RoleViewer)
 	if err != nil {
 		t.Fatalf("Issue: %v", err)
 	}
@@ -28,7 +28,7 @@ func TestIssueAndVerify(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Verify: %v", err)
 	}
-	if c.User != "asha" || c.Room != "design-review" {
+	if c.User != "asha" || c.Room != "design-review" || c.Role != RoleViewer {
 		t.Errorf("claims = %+v", c)
 	}
 }
@@ -36,12 +36,12 @@ func TestIssueAndVerify(t *testing.T) {
 func TestVerifyRejects(t *testing.T) {
 	now := time.Unix(1_700_000_000, 0)
 	i := newTestIssuer(now)
-	good, _, _ := i.Issue("asha", "room-1")
+	good, _, _ := i.Issue("asha", "room-1", RoleEditor)
 	body, _, _ := strings.Cut(good, ".")
 
 	other := NewIssuer([]byte(strings.Repeat("x", 32)), time.Minute)
 	other.now = i.now
-	forged, _, _ := other.Issue("asha", "room-1")
+	forged, _, _ := other.Issue("asha", "room-1", RoleEditor)
 
 	later := newTestIssuer(now.Add(2 * time.Minute))
 
@@ -70,16 +70,18 @@ func TestVerifyRejects(t *testing.T) {
 
 func TestIssueRejectsBadNames(t *testing.T) {
 	i := newTestIssuer(time.Now())
-	for _, tc := range []struct{ user, room string }{
-		{"", "room"},
-		{"has space", "room"},
-		{strings.Repeat("a", 33), "room"},
-		{"asha", "Upper"},
-		{"asha", "-starts-with-dash"},
-		{"asha", ""},
+	for _, tc := range []struct{ user, room, role string }{
+		{"", "room", RoleEditor},
+		{"has space", "room", RoleEditor},
+		{strings.Repeat("a", 33), "room", RoleEditor},
+		{"asha", "Upper", RoleEditor},
+		{"asha", "-starts-with-dash", RoleEditor},
+		{"asha", "", RoleEditor},
+		{"asha", "room", "admin"},
+		{"asha", "room", ""},
 	} {
-		if _, _, err := i.Issue(tc.user, tc.room); !errors.Is(err, ErrInvalidName) {
-			t.Errorf("Issue(%q, %q) err = %v, want ErrInvalidName", tc.user, tc.room, err)
+		if _, _, err := i.Issue(tc.user, tc.room, tc.role); !errors.Is(err, ErrInvalidName) {
+			t.Errorf("Issue(%q, %q, %q) err = %v, want ErrInvalidName", tc.user, tc.room, tc.role, err)
 		}
 	}
 }

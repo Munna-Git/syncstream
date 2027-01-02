@@ -104,6 +104,7 @@ type Point struct {
 type Member struct {
 	Session string `json:"session"`
 	User    string `json:"user"`
+	Role    string `json:"role,omitempty"`   // owner, editor or viewer
 	Cursor  *Point `json:"cursor,omitempty"` // nil until the member moves the mouse
 }
 
@@ -163,7 +164,8 @@ func Replay(you Member, seq uint64, ops []board.SeqOp, members []Member) []byte 
 // Op is one accepted op, sent to everyone in the room including the sender.
 func Op(so board.SeqOp) []byte { return encode(OpMsg{Type: TypeOp, SeqOp: so}) }
 
-// OpRejected tells only the sender that its op was not applied.
+// OpRejected tells only the sender that its op was not applied. Reasons:
+// not_found, exists, board_full, invalid, forbidden (a viewer tried to edit).
 func OpRejected(clientSeq uint64, reason string) []byte {
 	return encode(OpRejectedMsg{Type: TypeOpRejected, ClientSeq: clientSeq, Reason: reason})
 }

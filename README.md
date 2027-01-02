@@ -11,6 +11,7 @@ sync, survives restarts, and is not slowed down by anyone's bad network.
 - **PostgreSQL persistence** with an op log and snapshots, written in the background
 - **Graceful shutdown**: save, tell clients to reconnect, then exit
 - **Several instances** behind Caddy: rooms routed by hash, one owner per room guaranteed by fenced leases in Postgres
+- **Accounts and private rooms**: sign-up and login (PBKDF2, database sessions), owner/editor/viewer roles enforced by the room; guests still welcome in open rooms
 - **Measured performance**: ~19 KB heap per connection, latency histograms, pprof
 
 ## Run it
@@ -26,8 +27,9 @@ make db-up               # starts Postgres in Docker
 make run-db
 ```
 
-Open <http://localhost:8080/?room=demo> in two browser windows, pick two
-names, and double-click the board to add a note.
+Open <http://localhost:8080/?room=demo> in two browser windows, join as a
+guest with two names, and double-click the board to add a note. Create an
+account to make a private room and invite someone as editor or viewer.
 
 Two instances behind a proxy, all in Docker:
 
@@ -74,7 +76,8 @@ persister saves the op within a second.
 cmd/server        main: config, storage, hub, HTTP server, graceful shutdown
 cmd/loadgen       load generator
 internal/config   environment variables
-internal/auth     signed tokens
+internal/auth     signed room tokens (user, room, role)
+internal/accounts users, passwords, sessions, room roles
 internal/metrics  Prometheus counters
 internal/board    notes and ops (pure logic)
 internal/protocol message types and validation

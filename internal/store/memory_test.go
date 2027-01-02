@@ -10,3 +10,7 @@ func TestMemoryContract(t *testing.T) {
 		return len(m.room(roomID).ops)
 	})
 }
+
+func TestMemoryAccountsContract(t *testing.T) {
+	runAccountsContract(t, NewMemory(), "m")
+}

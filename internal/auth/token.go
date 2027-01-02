@@ -1,6 +1,6 @@
 // Package auth issues and verifies short-lived connection tokens.
 //
-// A token says "user U may join room R until time E". It is signed with
+// A token says "user U may join room R with role O until time E". It is signed with
 // HMAC-SHA256 so the server can check it without a database lookup:
 //
 //	base64url(json claims) + "." + base64url(HMAC-SHA256(secret, first part))
@@ -25,13 +25,25 @@ var (
 	ErrMalformed    = errors.New("auth: malformed token")
 	ErrBadSignature = errors.New("auth: bad signature")
 	ErrExpired      = errors.New("auth: token expired")
-	ErrInvalidName  = errors.New("auth: invalid user or room name")
+	ErrInvalidName  = errors.New("auth: invalid user, room or role")
 )
+
+// Roles a token can grant. The server decides the role when it issues the
+// token (from accounts and room permissions); the room enforces it.
+const (
+	RoleOwner  = "owner"
+	RoleEditor = "editor"
+	RoleViewer = "viewer"
+)
+
+// ValidRole reports whether s is one of the roles above.
+func ValidRole(s string) bool { return s == RoleOwner || s == RoleEditor || s == RoleViewer }
 
 // Claims is what a token proves.
 type Claims struct {
 	User string `json:"u"`
 	Room string `json:"r"`
+	Role string `json:"o"`
 	Exp  int64  `json:"e"` // expiry, Unix seconds
 }
 
@@ -60,13 +72,13 @@ func NewIssuer(secret []byte, ttl time.Duration) *Issuer {
 
 var b64 = base64.RawURLEncoding
 
-// Issue returns a signed token for user in room, and when it expires.
-func (i *Issuer) Issue(user, room string) (string, time.Time, error) {
-	if !ValidUser(user) || !ValidRoom(room) {
+// Issue returns a signed token for user in room with role, and when it expires.
+func (i *Issuer) Issue(user, room, role string) (string, time.Time, error) {
+	if !ValidUser(user) || !ValidRoom(room) || !ValidRole(role) {
 		return "", time.Time{}, ErrInvalidName
 	}
 	exp := i.now().Add(i.ttl)
-	payload, err := json.Marshal(Claims{User: user, Room: room, Exp: exp.Unix()})
+	payload, err := json.Marshal(Claims{User: user, Room: room, Role: role, Exp: exp.Unix()})
 	if err != nil {
 		return "", time.Time{}, err
 	}
@@ -103,7 +115,7 @@ func (i *Issuer) Verify(token string) (Claims, error) {
 	}
 	// The signature already proves we issued these names, but checking again
 	// keeps this function safe even if Issue's rules change later.
-	if !ValidUser(c.User) || !ValidRoom(c.Room) {
+	if !ValidUser(c.User) || !ValidRoom(c.Room) || !ValidRole(c.Role) {
 		return Claims{}, ErrInvalidName
 	}
 	return c, nil

@@ -10,6 +10,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/Munna-Git/syncstream/internal/auth"
 	"github.com/Munna-Git/syncstream/internal/board"
 	"github.com/Munna-Git/syncstream/internal/lease"
 	"github.com/Munna-Git/syncstream/internal/metrics"
@@ -283,6 +284,13 @@ func (r *Room) handleInbound(in inbound) {
 // applyOp is the heart of the system: validate against the board, give the
 // op the next sequence number, broadcast it, and queue it for saving.
 func (r *Room) applyOp(c *Client, clientSeq uint64, op board.Op, receivedAt time.Time) {
+	if c.role == auth.RoleViewer {
+		// The token decided the role; the room enforces it. A viewer's page
+		// hides the editing controls, but the server never trusts the page.
+		metrics.OpsRejected.Inc()
+		r.sendTo(c, protocol.OpRejected(clientSeq, "forbidden"))
+		return
+	}
 	next := r.board.Seq + 1
 	if err := r.board.Apply(next, op); err != nil {
 		metrics.OpsRejected.Inc()

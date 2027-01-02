@@ -23,7 +23,10 @@ type Config struct {
 
 	TokenSecret []byte        // SYNCSTREAM_TOKEN_SECRET: HMAC key for signing connection tokens.
 	TokenTTL    time.Duration // SYNCSTREAM_TOKEN_TTL: how long a token stays valid.
-	APIKey      string        // SYNCSTREAM_API_KEY: if set, POST /api/token requires header X-API-Key.
+	APIKey      string        // SYNCSTREAM_API_KEY: if set, a backend sending X-API-Key may get a token for any user and role.
+
+	AllowGuests bool // SYNCSTREAM_ALLOW_GUESTS: let people without an account join rooms that allow it (default true).
+	TrustProxy  bool // SYNCSTREAM_TRUST_PROXY: running behind our own proxy; trust X-Forwarded-For/-Proto.
 
 	AllowedOrigins []string // SYNCSTREAM_ALLOWED_ORIGINS: comma-separated; empty means same host only.
 	MaxConnections int      // SYNCSTREAM_MAX_CONNECTIONS: soft cap on open WebSockets per server.
@@ -60,6 +63,8 @@ func load(getenv func(string) string) (Config, error) {
 		DevMode:         e.boolean("SYNCSTREAM_DEV", false),
 		TokenTTL:        e.duration("SYNCSTREAM_TOKEN_TTL", 60*time.Second),
 		APIKey:          e.str("SYNCSTREAM_API_KEY", ""),
+		AllowGuests:     e.boolean("SYNCSTREAM_ALLOW_GUESTS", true),
+		TrustProxy:      e.boolean("SYNCSTREAM_TRUST_PROXY", false),
 		AllowedOrigins:  e.list("SYNCSTREAM_ALLOWED_ORIGINS"),
 		MaxConnections:  e.integer("SYNCSTREAM_MAX_CONNECTIONS", 10000),
 		MaxRoomMembers:  e.integer("SYNCSTREAM_MAX_ROOM_MEMBERS", 50),

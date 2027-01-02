@@ -22,6 +22,9 @@ func TestDefaultsInDevMode(t *testing.T) {
 	if len(cfg.TokenSecret) != minSecretBytes {
 		t.Errorf("dev mode should generate a %d-byte secret, got %d", minSecretBytes, len(cfg.TokenSecret))
 	}
+	if !cfg.AllowGuests || cfg.TrustProxy {
+		t.Errorf("defaults: AllowGuests=%v TrustProxy=%v, want true and false", cfg.AllowGuests, cfg.TrustProxy)
+	}
 	if cfg.DebugAddr != "" {
 		t.Errorf("profiling must be off by default, got DebugAddr %q", cfg.DebugAddr)
 	}

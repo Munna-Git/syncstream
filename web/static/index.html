@@ -7,20 +7,59 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <!-- Join screen: pick a name and a room. -->
+  <!-- Lobby: continue as a guest, or sign in to use private rooms. -->
   <main id="join" class="join">
-    <form id="join-form" class="join-card">
+    <div class="join-card">
       <h1>SyncStream</h1>
       <p class="lede">A shared board with live cursors. Open the same room in two windows to see it sync.</p>
-      <label>Your name
-        <input id="name" name="name" maxlength="32" pattern="[A-Za-z0-9_\-]{1,32}" required autocomplete="off" placeholder="asha">
-      </label>
-      <label>Room
-        <input id="room" name="room" maxlength="64" pattern="[a-z0-9][a-z0-9\-]{0,63}" required autocomplete="off" placeholder="demo">
-      </label>
-      <button type="submit">Join room</button>
+
+      <div id="signed-out">
+        <div class="tabs" role="tablist">
+          <button type="button" data-tab="guest" class="active">Guest</button>
+          <button type="button" data-tab="login">Sign in</button>
+          <button type="button" data-tab="signup">Create account</button>
+        </div>
+
+        <form id="guest-form" class="stack">
+          <label>Your name
+            <input id="guest-name" maxlength="26" pattern="[A-Za-z0-9_\-]{1,26}" required autocomplete="off" placeholder="asha">
+          </label>
+          <label>Room
+            <input id="guest-room" maxlength="64" pattern="[a-z0-9][a-z0-9\-]{0,63}" required autocomplete="off" placeholder="demo">
+          </label>
+          <button type="submit">Join as guest</button>
+          <p class="fine">Guests can join open rooms. Sign in to create private rooms.</p>
+        </form>
+
+        <form id="auth-form" class="stack" data-mode="login" hidden>
+          <label>Username
+            <input id="username" maxlength="32" pattern="[A-Za-z0-9_\-]{1,32}" required autocomplete="username">
+          </label>
+          <label>Password
+            <input id="password" type="password" minlength="8" maxlength="128" required autocomplete="current-password">
+          </label>
+          <button id="auth-submit" type="submit">Sign in</button>
+        </form>
+      </div>
+
+      <div id="signed-in" class="stack" hidden>
+        <p class="who">Signed in as <strong id="me"></strong> · <button id="logout" type="button" class="link">Sign out</button></p>
+        <form id="room-form" class="row">
+          <input id="room" maxlength="64" pattern="[a-z0-9][a-z0-9\-]{0,63}" required autocomplete="off" aria-label="Room">
+          <button type="submit">Join room</button>
+        </form>
+        <form id="create-form" class="row">
+          <input id="new-room" maxlength="64" pattern="[a-z0-9][a-z0-9\-]{0,63}" required autocomplete="off" placeholder="new-room-name" aria-label="New room">
+          <label class="check"><input id="new-private" type="checkbox" checked> private</label>
+          <button type="submit">Create</button>
+        </form>
+        <h2>Your rooms</h2>
+        <ul id="my-rooms" class="rooms"></ul>
+        <p id="my-rooms-empty" class="fine">Rooms you create or are invited to appear here.</p>
+      </div>
+
       <p id="join-error" class="error" role="alert"></p>
-    </form>
+    </div>
   </main>
 
   <!-- The board. -->
@@ -28,11 +67,29 @@
     <header class="bar">
       <strong class="brand">SyncStream</strong>
       <span id="room-name" class="room-name"></span>
+      <span id="role" class="role"></span>
       <span id="status" class="status" data-state="connecting">connecting</span>
-      <span class="hint">Double-click to add a note</span>
+      <span id="hint" class="hint">Double-click to add a note</span>
       <ul id="members" class="members" aria-label="People in this room"></ul>
-      <button id="share" class="share" type="button">Copy link</button>
+      <button id="share" class="secondary" type="button" hidden>Share</button>
+      <button id="copy-link" class="secondary" type="button">Copy link</button>
     </header>
+
+    <!-- Owners only: invite people by username. -->
+    <aside id="share-panel" class="share-panel" hidden>
+      <h2>Invite people</h2>
+      <form id="invite-form" class="row">
+        <input id="invite-user" maxlength="32" required autocomplete="off" placeholder="username" aria-label="Username">
+        <select id="invite-role" aria-label="Role">
+          <option value="editor">can edit</option>
+          <option value="viewer">can view</option>
+        </select>
+        <button type="submit">Invite</button>
+      </form>
+      <ul id="member-list" class="rooms"></ul>
+      <p class="fine">Changes apply the next time that person connects.</p>
+    </aside>
+
     <div id="viewport" class="viewport">
       <div id="board" class="board"></div>
     </div>

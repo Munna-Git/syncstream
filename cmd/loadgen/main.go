@@ -189,7 +189,7 @@ func runClient(o options, st *stats, room, idx int, slow bool, stopAt time.Time)
 			// Only healthy-to-healthy latency counts. A slow client's own
 			// sends are delayed by its congested connection, not by the server.
 			if json.Unmarshal(data, &m) != nil || m.Type != protocol.TypeOp || m.From == session ||
-				strings.HasPrefix(m.User, "slow") {
+				strings.Contains(m.User, "slow") {
 				continue
 			}
 			if sent, ok := strings.CutPrefix(m.Op.Text, "t:"); ok {
@@ -245,7 +245,9 @@ func runClient(o options, st *stats, room, idx int, slow bool, stopAt time.Time)
 }
 
 func getToken(o options, user, room string) (string, error) {
-	body, _ := json.Marshal(map[string]string{"user": user, "room": room})
+	// With an API key the load generator names its users; otherwise they join
+	// as guests (guest-u1, guest-slow0, ...).
+	body, _ := json.Marshal(map[string]string{"user": user, "name": user, "room": room})
 	req, _ := http.NewRequest("POST", o.url+"/api/token", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	if o.apiKey != "" {

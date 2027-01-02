@@ -17,6 +17,7 @@ Read them in this order. Each arrives with the batch of code it explains.
 | 7 | [Interview questions](07-interview-questions.md) | Batch 5 |
 | 8 | [Performance: measuring and cutting memory](08-performance.md) | Batch 6 |
 | 9 | [Running several instances](09-multiple-instances.md) | Batch 7 |
+| 10 | [Accounts and permissions](10-accounts-and-permissions.md) | Batch 8 |
 
 ## How to study a batch
 

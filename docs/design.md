@@ -41,9 +41,9 @@ without losing data.
   same moment: the later edit replaces the earlier one.
 - **Splitting one room across instances.** Several instances are supported
   (section 7.6), but each room runs on exactly one of them. Scaling is across rooms.
-- **User accounts.** The token endpoint issues a token for any valid name. A
-  real product would put its own login in front of it.
-- **Rich content:** drawing, images, undo/redo, permissions per room.
+- **Social login, email verification, password reset.** Accounts are
+  username and password only.
+- **Rich content:** drawing, images, undo/redo.
 
 ## 4. Users and main flows
 
@@ -67,6 +67,9 @@ without losing data.
 | F6 | Reconnecting clients receive the ops they missed, or the full board if too far behind. |
 | F7 | Rooms survive server restarts. |
 | F8 | Health, readiness and metrics endpoints. |
+| F9 | Accounts: sign up, sign in, sign out; guests may still join open rooms. |
+| F10 | Private rooms: the owner invites users as editor or viewer; nobody else may join. |
+| F11 | Viewers see everything live but cannot change the board. |
 
 ### Non-functional
 
@@ -97,6 +100,7 @@ without losing data.
 | `lease` | shared types for room ownership between instances | none |
 | Caddy (`deploy/Caddyfile`) | proxy in front of several instances; routes each room to one of them | separate process |
 | `board` | the notes and the rules for changing them; pure and deterministic | none |
+| `accounts` | users, password hashing, sessions, room roles (one `RoleIn` function) | none |
 | `store` | Postgres and in-memory implementations of load, append, snapshot | `database/sql` pool |
 
 **Ownership rule:** room data is touched only by the room goroutine. Everyone
@@ -160,11 +164,20 @@ the same transaction, so an instance that lost the room can no longer write
 owner saves, releases, and sends its clients to reconnect, and routing takes
 them to the instance that asked. See [ADR 0005](decisions/0005-multiple-instances.md).
 
+### 7.7 Accounts and roles
+
+A user signs in (password checked against a PBKDF2 hash; a session cookie is
+set, its hash stored). When the page asks for a room token, the gateway
+works out the role (owner, editor, viewer, or refused) from room ownership
+and membership, and signs it into the token. The room rejects ops from
+viewers. Guests get `guest-<name>` and only open rooms. See
+[ADR 0006](decisions/0006-accounts-and-permissions.md).
+
 ## 8. Protocol and data model
 
 The full message list and close codes are in [protocol.md](protocol.md).
 
-PostgreSQL tables: `rooms`, `room_leases (room_id)`, `room_ops (room_id, seq)` primary key,
+PostgreSQL tables: `users`, `sessions`, `rooms` (with owner and private flag), `room_members`, `room_leases (room_id)`, `room_ops (room_id, seq)` primary key,
 `room_snapshots (room_id, seq)` primary key. The primary keys make writes
 idempotent: a retried insert does nothing.
 
@@ -181,6 +194,7 @@ idempotent: a retried insert does nothing.
 | D7 | `database/sql` + `lib/pq` | pgx | Standard interface, zero transitive dependencies; switching drivers touches one file. |
 | D8 | Plain JavaScript client served from the Go binary | React + a build step | One deployable artifact; the client is a test harness, not the product. |
 | D9 | Token in the WebSocket URL query | Cookie; first-message auth | Browsers cannot set headers on WebSockets. 60 s lifetime limits leaks from logs. |
+| D11 | Database sessions with hashed tokens; PBKDF2 passwords; role checked once per connection and carried in the token | Signed session cookies; bcrypt or argon2; a permission check on every op | Real logout; standard library only; no database query on the hot path. Cost: role changes apply on reconnect. [ADR 0006](decisions/0006-accounts-and-permissions.md) |
 | D10 | Several instances: route rooms by hash at the proxy, guarantee one owner with fenced leases in Postgres | Redis pub/sub relay; routing only | No new service, no extra hop per op, and correctness never depends on routing. [ADR 0005](decisions/0005-multiple-instances.md) |
 
 ## 10. Failure modes
@@ -223,14 +237,21 @@ idempotent: a retried insert does nothing.
 
 ## 12. Security
 
-- Tokens: HMAC-SHA256, constant-time comparison, expiry checked, names validated.
-- Token endpoint can require an API key (`X-API-Key`), compared in constant time.
+- Tokens: HMAC-SHA256, constant-time comparison, expiry checked, names and role validated.
+- Passwords: PBKDF2-HMAC-SHA256, 600,000 iterations, per-password salt; unknown
+  usernames cost the same time and return the same error as wrong passwords.
+- Sessions: random token in an `HttpOnly`, `SameSite=Lax` (and `Secure` on HTTPS)
+  cookie; only its SHA-256 is stored; logout deletes it.
+- CSRF: `SameSite=Lax` plus `Content-Type: application/json` required on every change.
+- Login and sign-up rate limited per client IP.
+- Roles enforced by the room, not only hidden in the page.
+- A backend can get tokens for any user with an API key (`X-API-Key`), compared in constant time.
 - Origin check on WebSocket upgrade prevents cross-site WebSocket hijacking.
 - All client input is validated (types, ranges, lengths, UTF-8) before it reaches a room.
 - Limits in section 11 cap the cost one client can impose.
 - Docker image is distroless and runs as a non-root user.
-- Not in the MVP: TLS termination (handled by the platform, for example Fly.io),
-  per-room permissions, audit log.
+- Not built: TLS termination (Caddy does it, see deployment), email
+  verification, password reset, kicking a removed member's live connection.
 
 ## 13. Observability and testing
 
@@ -261,6 +282,6 @@ database reachable).
 1. **Text merging** inside a note (an RGA or Yjs-style CRDT for that one field).
 2. **Write-ahead option:** save each op before broadcasting it, for rooms that
    cannot lose even 1 s, at the cost of latency.
-3. **Accounts and room permissions.**
+3. **Live permission changes:** disconnect a member the moment they are removed.
 4. **Faster failover after a crash:** a shorter lease TTL, at the cost of more
    renewal writes.

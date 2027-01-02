@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Munna-Git/syncstream/internal/auth"
 	"github.com/Munna-Git/syncstream/internal/board"
 	"github.com/Munna-Git/syncstream/internal/protocol"
 	"github.com/Munna-Git/syncstream/internal/store"
@@ -47,7 +48,7 @@ func newTestHub(t *testing.T, cfg Config, st Store) *Hub {
 }
 
 func newTestClient(h *Hub, user, roomID, session string) *Client {
-	c := NewClient(nil, user, roomID, h.cfg, h.log)
+	c := NewClient(nil, user, roomID, auth.RoleEditor, h.cfg, h.log)
 	c.session = session
 	return c
 }

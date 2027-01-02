@@ -16,7 +16,9 @@ const EDIT_DEBOUNCE_MS = 300;
 const $ = (id) => document.getElementById(id);
 
 const state = {
-  user: "",
+  me: null,             // signed-in user {id, username}, or null for a guest
+  guestName: "",        // a guest's chosen name (the server makes it guest-<name>)
+  role: "",             // owner, editor or viewer in the current room
   room: "",
   session: randomId(),  // one per page load; survives reconnects
   ws: null,
@@ -31,27 +33,147 @@ const state = {
   reconnectAfterMs: null,
 };
 
-// ---------------------------------------------------------------- join -----
+// --------------------------------------------------------------- lobby -----
+// Before joining a room: sign in, sign up, or continue as a guest.
 
 const params = new URLSearchParams(location.search);
 $("room").value = params.get("room") || "demo";
-$("name").value = sessionStorage.getItem("syncstream-name") || "";
+$("guest-room").value = params.get("room") || "demo";
+$("guest-name").value = sessionStorage.getItem("syncstream-name") || "";
 
-$("join-form").addEventListener("submit", (e) => {
+async function api(method, path, body) {
+  const res = await fetch(path, {
+    method,
+    headers: { "Content-Type": "application/json" }, // the server requires it on changes (CSRF defence)
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const data = res.status === 204 ? {} : await res.json().catch(() => ({}));
+  return { ok: res.ok, status: res.status, data };
+}
+
+function lobbyError(text) { $("join-error").textContent = text || ""; }
+
+async function refreshLobby() {
+  const { ok, data } = await api("GET", "/api/me");
+  state.me = ok ? data.user : null; // null: not signed in
+  $("signed-out").hidden = !!state.me;
+  $("signed-in").hidden = !state.me;
+  if (!state.me) return;
+  $("me").textContent = state.me.username;
+  const rooms = await api("GET", "/api/rooms");
+  const list = $("my-rooms");
+  list.innerHTML = "";
+  for (const r of rooms.data.rooms || []) {
+    const li = document.createElement("li");
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "link";
+    b.textContent = r.id;
+    b.addEventListener("click", () => enterRoom(r.id));
+    li.append(b, ` ${r.private ? "private" : "public"} · ${r.role}`);
+    list.appendChild(li);
+  }
+  $("my-rooms-empty").hidden = list.children.length > 0;
+}
+
+document.querySelectorAll(".tabs button").forEach((tab) => tab.addEventListener("click", () => {
+  document.querySelectorAll(".tabs button").forEach((t) => t.classList.toggle("active", t === tab));
+  const mode = tab.dataset.tab;
+  $("guest-form").hidden = mode !== "guest";
+  $("auth-form").hidden = mode === "guest";
+  $("auth-submit").textContent = mode === "signup" ? "Create account" : "Sign in";
+  $("auth-form").dataset.mode = mode;
+  lobbyError("");
+}));
+
+$("guest-form").addEventListener("submit", (e) => {
   e.preventDefault();
-  state.user = $("name").value.trim();
-  state.room = $("room").value.trim();
-  sessionStorage.setItem("syncstream-name", state.user);
-  history.replaceState(null, "", `?room=${encodeURIComponent(state.room)}`);
-  $("join").hidden = true;
-  $("app").hidden = false;
-  $("room-name").textContent = state.room;
-  connect();
+  state.guestName = $("guest-name").value.trim();
+  sessionStorage.setItem("syncstream-name", state.guestName);
+  enterRoom($("guest-room").value.trim());
 });
 
-$("share").addEventListener("click", async () => {
+$("auth-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const path = $("auth-form").dataset.mode === "signup" ? "/api/signup" : "/api/login";
+  const { ok, data } = await api("POST", path, { username: $("username").value.trim(), password: $("password").value });
+  if (!ok) return lobbyError(data.error);
+  $("password").value = "";
+  lobbyError("");
+  refreshLobby();
+});
+
+$("logout").addEventListener("click", async () => {
+  await api("POST", "/api/logout", {});
+  refreshLobby();
+});
+
+$("room-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  enterRoom($("room").value.trim());
+});
+
+$("create-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const id = $("new-room").value.trim();
+  const { ok, data } = await api("POST", "/api/rooms", { id, private: $("new-private").checked });
+  if (!ok) return lobbyError(data.error);
+  enterRoom(id);
+});
+
+function enterRoom(room) {
+  state.room = room;
+  history.replaceState(null, "", `?room=${encodeURIComponent(room)}`);
+  $("join").hidden = true;
+  $("app").hidden = false;
+  $("room-name").textContent = room;
+  connect();
+}
+
+$("copy-link").addEventListener("click", async () => {
   await navigator.clipboard.writeText(location.href);
   toast("Link copied");
+});
+
+refreshLobby();
+
+// --------------------------------------------------------- share panel -----
+// Owners invite people by username and choose editor or viewer.
+
+$("share").addEventListener("click", () => {
+  $("share-panel").hidden = !$("share-panel").hidden;
+  if (!$("share-panel").hidden) loadMembers();
+});
+
+async function loadMembers() {
+  const { ok, data } = await api("GET", `/api/rooms/${state.room}/members`);
+  const list = $("member-list");
+  list.innerHTML = "";
+  if (!ok) return;
+  for (const m of data.members) {
+    const li = document.createElement("li");
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "link";
+    remove.textContent = "remove";
+    remove.addEventListener("click", async () => {
+      await api("DELETE", `/api/rooms/${state.room}/members/${encodeURIComponent(m.username)}`);
+      loadMembers();
+    });
+    li.append(`${m.username} · ${m.role} `, remove);
+    list.appendChild(li);
+  }
+}
+
+$("invite-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const user = $("invite-user").value.trim();
+  const { ok, data } = await api("PUT", `/api/rooms/${state.room}/members/${encodeURIComponent(user)}`,
+    { role: $("invite-role").value });
+  if (!ok) return toast(data.error || "Could not invite");
+  $("invite-user").value = "";
+  toast(`${user} can now join as ${$("invite-role").value}`);
+  loadMembers();
 });
 
 // ---------------------------------------------------------- connection -----
@@ -63,11 +185,12 @@ async function connect() {
     const res = await fetch("/api/token", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ user: state.user, room: state.room }),
+      body: JSON.stringify({ room: state.room, name: state.guestName }),
     });
     const body = await res.json();
     if (!res.ok) {
-      if (res.status === 400) return stop(body.error); // bad name: retrying will not help
+      // Bad name, no access or not signed in: retrying will not help.
+      if (res.status === 400 || res.status === 401 || res.status === 403) return stop(body.error);
       throw new Error(body.error);
     }
     token = body.token;
@@ -147,7 +270,8 @@ function handle(msg) {
       break;
     case "op_rejected":
       state.pending = state.pending.filter((p) => p.clientSeq !== msg.client_seq);
-      if (msg.reason !== "exists" && msg.reason !== "not_found") toast(`Change not applied: ${msg.reason}`);
+      if (msg.reason === "forbidden") toast("You can view this room but not edit it");
+      else if (msg.reason !== "exists" && msg.reason !== "not_found") toast(`Change not applied: ${msg.reason}`);
       break;
     case "presence":
       for (const m of msg.members) {
@@ -157,7 +281,7 @@ function handle(msg) {
       renderCursors();
       return;
     case "user_joined":
-      state.members.set(msg.member.session, { user: msg.member.user, cursor: null });
+      state.members.set(msg.member.session, { user: msg.member.user, role: msg.member.role, cursor: null });
       renderMembers();
       return;
     case "user_left":
@@ -174,7 +298,8 @@ function handle(msg) {
 
 function afterCatchUp(msg) {
   state.lastSeq = msg.seq;
-  state.members = new Map(msg.members.map((m) => [m.session, { user: m.user, cursor: m.cursor || null }]));
+  setRole(msg.you.role);
+  state.members = new Map(msg.members.map((m) => [m.session, { user: m.user, role: m.role, cursor: m.cursor || null }]));
   state.live = true;
   state.retries = 0;
   setStatus("live");
@@ -250,6 +375,7 @@ function render() {
     el.style.background = `var(--note-${note.color})`;
     el.classList.toggle("pending", pendingIds.has(id));
     const text = el.querySelector("textarea");
+    text.readOnly = !canEdit();
     if (document.activeElement !== text && text.value !== note.text) text.value = note.text;
   }
   for (const [id, el] of noteEls) {
@@ -283,7 +409,8 @@ function renderMembers() {
   list.innerHTML = "";
   for (const [session, m] of state.members) {
     const li = document.createElement("li");
-    li.textContent = session === state.session ? `${m.user} (you)` : m.user;
+    const role = m.role && m.role !== "editor" ? ` · ${m.role}` : "";
+    li.textContent = (session === state.session ? `${m.user} (you)` : m.user) + role;
     li.style.setProperty("--c", colorFor(m.user));
     list.appendChild(li);
   }
@@ -322,7 +449,7 @@ function boardPoint(e) {
 }
 
 boardEl.addEventListener("dblclick", (e) => {
-  if (e.target !== boardEl) return;
+  if (e.target !== boardEl || !canEdit()) return;
   const p = boardPoint(e);
   submit({
     kind: "note.create", id: randomId(), x: p.x - 90, y: p.y - 20, text: "",
@@ -341,7 +468,7 @@ boardEl.addEventListener("pointermove", (e) => {
 let dragging = null;
 
 function startDrag(e, id, el) {
-  if (e.target.closest(".note-del")) return;
+  if (e.target.closest(".note-del") || !canEdit()) return;
   const p = boardPoint(e);
   dragging = { id, el, dx: p.x - el.offsetLeft, dy: p.y - el.offsetTop, lastSent: 0, x: 0, y: 0 };
   el.setPointerCapture(e.pointerId);
@@ -370,6 +497,19 @@ function endDrag() {
 }
 
 // ------------------------------------------------------------- helpers -----
+
+// The page hides editing for viewers, but that is only for convenience:
+// the room on the server rejects their edits anyway.
+function canEdit() { return state.role !== "viewer"; }
+
+function setRole(role) {
+  state.role = role || "editor";
+  document.body.classList.toggle("readonly", !canEdit());
+  $("role").textContent = state.role;
+  $("role").dataset.role = state.role;
+  $("share").hidden = state.role !== "owner";
+  $("hint").textContent = canEdit() ? "Double-click to add a note" : "View only";
+}
 
 function setStatus(s) {
   const el = $("status");

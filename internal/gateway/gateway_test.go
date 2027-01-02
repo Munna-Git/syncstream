@@ -15,6 +15,7 @@ import (
 
 	"github.com/gorilla/websocket"
 
+	"github.com/Munna-Git/syncstream/internal/accounts"
 	"github.com/Munna-Git/syncstream/internal/auth"
 	"github.com/Munna-Git/syncstream/internal/board"
 	"github.com/Munna-Git/syncstream/internal/protocol"
@@ -38,6 +39,10 @@ func startServer(t *testing.T, opts Options) *testServer {
 	if opts.MaxConnections == 0 {
 		opts.MaxConnections = 100
 	}
+	if opts.Accounts == nil {
+		opts.Accounts = accounts.NewService(st, 1000) // low hashing cost keeps tests fast
+		opts.AllowGuests = true
+	}
 	hub := realtime.NewHub(opts.Realtime, st, log)
 	issuer := auth.NewIssuer([]byte(strings.Repeat("k", 32)), time.Minute)
 	gw := New(opts, hub, issuer, st, log)
@@ -52,9 +57,10 @@ func startServer(t *testing.T, opts Options) *testServer {
 	return &testServer{Server: srv, hub: hub, gw: gw}
 }
 
-func (s *testServer) token(t *testing.T, user, room string) string {
+// token gets a guest token: the user is named guest-<name>.
+func (s *testServer) token(t *testing.T, name, room string) string {
 	t.Helper()
-	body, _ := json.Marshal(map[string]string{"user": user, "room": room})
+	body, _ := json.Marshal(map[string]string{"name": name, "room": room})
 	resp, err := http.Post(s.URL+"/api/token", "application/json", bytes.NewReader(body))
 	if err != nil {
 		t.Fatal(err)
@@ -135,7 +141,7 @@ func TestTwoBrowsersStayInSync(t *testing.T) {
 	if m := read(t, b); m.Type != protocol.TypeWelcome || len(m.Members) != 2 {
 		t.Fatalf("ben got %+v", m)
 	}
-	if m := read(t, a); m.Type != protocol.TypeUserJoined || m.Member.User != "ben" {
+	if m := read(t, a); m.Type != protocol.TypeUserJoined || m.Member.User != "guest-ben" {
 		t.Fatalf("asha should hear that ben joined, got %+v", m)
 	}
 
@@ -143,7 +149,7 @@ func TestTwoBrowsersStayInSync(t *testing.T) {
 		"op": board.Op{Kind: board.KindCreate, ID: "n1", X: 40, Y: 50, Text: "hi", Color: "blue"}})
 	for name, conn := range map[string]*websocket.Conn{"asha": a, "ben": b} {
 		m := readType(t, conn, protocol.TypeOp)
-		if m.Seq != 1 || m.Op.ID != "n1" || m.User != "asha" {
+		if m.Seq != 1 || m.Op.ID != "n1" || m.User != "guest-asha" {
 			t.Fatalf("%s got %+v", name, m)
 		}
 	}
@@ -187,10 +193,11 @@ func TestRateLimitClosesWith4029(t *testing.T) {
 	}
 }
 
-func TestTokenEndpoint(t *testing.T) {
+func TestTokenWithAPIKey(t *testing.T) {
 	s := startServer(t, Options{APIKey: "secret-key"})
 	post := func(key, body string) int {
 		req, _ := http.NewRequest("POST", s.URL+"/api/token", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
 		if key != "" {
 			req.Header.Set("X-API-Key", key)
 		}
@@ -201,13 +208,13 @@ func TestTokenEndpoint(t *testing.T) {
 		resp.Body.Close()
 		return resp.StatusCode
 	}
-	if got := post("", `{"user":"asha","room":"demo"}`); got != http.StatusUnauthorized {
-		t.Errorf("no key: %d, want 401", got)
+	if got := post("wrong-key", `{"user":"asha","room":"demo"}`); got != http.StatusUnauthorized {
+		t.Errorf("wrong key: %d, want 401", got)
 	}
 	if got := post("secret-key", `{"user":"has space","room":"demo"}`); got != http.StatusBadRequest {
 		t.Errorf("bad name: %d, want 400", got)
 	}
-	if got := post("secret-key", `{"user":"asha","room":"demo"}`); got != http.StatusOK {
+	if got := post("secret-key", `{"user":"asha","room":"demo","role":"viewer"}`); got != http.StatusOK {
 		t.Errorf("good request: %d, want 200", got)
 	}
 }

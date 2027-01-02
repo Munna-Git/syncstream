@@ -13,11 +13,12 @@ import (
 	"github.com/Munna-Git/syncstream/internal/protocol"
 )
 
-// Client is one WebSocket connection. Its user and room come from the token
-// it connected with; its session comes from its hello message.
+// Client is one WebSocket connection. Its user, room and role come from the
+// token it connected with; its session comes from its hello message.
 type Client struct {
 	user    string
 	roomID  string
+	role    string // owner, editor or viewer, from the token
 	session string // set once in readPump before the client joins a room, never changed after
 
 	q    *sendQueue
@@ -34,7 +35,7 @@ type Client struct {
 const socketSendBuffer = 64 << 10
 
 // NewClient wraps an upgraded WebSocket connection.
-func NewClient(conn *websocket.Conn, user, roomID string, cfg Config, log *slog.Logger) *Client {
+func NewClient(conn *websocket.Conn, user, roomID, role string, cfg Config, log *slog.Logger) *Client {
 	cfg = cfg.withDefaults()
 	if conn != nil {
 		if tcp, ok := conn.NetConn().(*net.TCPConn); ok {
@@ -44,6 +45,7 @@ func NewClient(conn *websocket.Conn, user, roomID string, cfg Config, log *slog.
 	return &Client{
 		user:   user,
 		roomID: roomID,
+		role:   role,
 		q:      newSendQueue(cfg.SendBuffer),
 		conn:   conn,
 		cfg:    cfg,
@@ -52,7 +54,7 @@ func NewClient(conn *websocket.Conn, user, roomID string, cfg Config, log *slog.
 }
 
 func (c *Client) member() protocol.Member {
-	return protocol.Member{Session: c.session, User: c.user}
+	return protocol.Member{Session: c.session, User: c.user, Role: c.role}
 }
 
 // Serve runs the connection until it ends. It blocks, so the HTTP handler

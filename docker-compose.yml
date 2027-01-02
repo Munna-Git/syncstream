@@ -45,6 +45,7 @@ services:
       # Every instance must share the token secret: a token issued by one
       # instance is checked by whichever instance the WebSocket lands on.
       SYNCSTREAM_TOKEN_SECRET: local-only-secret-shared-by-all-instances-0123456789
+      SYNCSTREAM_TRUST_PROXY: "true" # behind Caddy: real client IPs for login rate limits
     depends_on:
       postgres:
         condition: service_healthy

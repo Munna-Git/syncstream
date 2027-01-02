@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Munna-Git/syncstream/internal/accounts"
 	"github.com/Munna-Git/syncstream/internal/auth"
 	"github.com/Munna-Git/syncstream/internal/config"
 	"github.com/Munna-Git/syncstream/internal/gateway"
@@ -23,6 +24,7 @@ import (
 // storage is what main needs from either store implementation.
 type storage interface {
 	realtime.Store
+	accounts.Store
 	gateway.Pinger
 	Close() error
 }
@@ -68,6 +70,9 @@ func run(log *slog.Logger) error {
 	hub := realtime.NewHub(rtCfg, st, log)
 	issuer := auth.NewIssuer(cfg.TokenSecret, cfg.TokenTTL)
 	gw := gateway.New(gateway.Options{
+		Accounts:       accounts.NewService(st, accounts.DefaultIterations),
+		AllowGuests:    cfg.AllowGuests,
+		TrustProxy:     cfg.TrustProxy,
 		APIKey:         cfg.APIKey,
 		AllowedOrigins: cfg.AllowedOrigins,
 		MaxConnections: cfg.MaxConnections,

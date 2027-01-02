@@ -41,6 +41,11 @@ func TestPostgresContract(t *testing.T) {
 	})
 }
 
+func TestPostgresAccountsContract(t *testing.T) {
+	p := openTestPostgres(t)
+	runAccountsContract(t, p, fmt.Sprintf("p%d", time.Now().UnixNano()%1e9))
+}
+
 func TestPostgresMigrateTwice(t *testing.T) {
 	p := openTestPostgres(t)
 	// Running migrations again must be a no-op, as on every server restart.

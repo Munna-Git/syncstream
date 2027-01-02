@@ -7,14 +7,27 @@ The contract between a browser and the server. The Go source of truth is
 
 | Method | Path | Purpose |
 |---|---|---|
-| POST | `/api/token` | Body `{"user":"asha","room":"demo"}` → `{"token":"…","expires_at":"…"}`. Requires `X-API-Key` if the server sets `SYNCSTREAM_API_KEY`. |
+| POST | `/api/token` | Body `{"room":"demo","name":"asha"}` → `{"token","expires_at","user","role"}`. Signed in: your username and your role in the room. Guest: `guest-<name>`, open rooms only (403 for private rooms). With `X-API-Key`: `{"user","room","role"}` for any user. |
+| POST | `/api/signup` | `{"username","password"}` → 201 and a session cookie. 409 if taken. |
+| POST | `/api/login` | `{"username","password"}` → 200 and a session cookie. 401 wrong password, 429 too many tries. |
+| POST | `/api/logout` | Ends the session. 204. |
+| GET | `/api/me` | `{"user": {...}}`, or `{"user": null}` when not signed in. |
+| GET | `/api/rooms` | Rooms you own or were invited to, with your role. |
+| POST | `/api/rooms` | `{"id","private"}` → 201; you are the owner. 409 if the room exists or was already used. |
+| GET | `/api/rooms/{id}` | `{"id","private","owner","role"}`; 403 if you may not join. |
+| GET | `/api/rooms/{id}/members` | Invited members (owner and members only). |
+| PUT | `/api/rooms/{id}/members/{username}` | `{"role":"editor"|"viewer"}`; owner only. 204. |
+| DELETE | `/api/rooms/{id}/members/{username}` | Owner only. 204. |
 | GET | `/ws?room=…&token=…` | Upgrade to WebSocket. `room` only tells the proxy where to route; the server uses the room inside the token. |
 | GET | `/healthz` | 200 while the process is alive. |
 | GET | `/readyz` | 200 when accepting traffic and the database is reachable; 503 during shutdown. |
 | GET | `/metrics` | Prometheus metrics. |
 | GET | `/` | The web client. |
 
-Names: `user` is 1–32 of `A–Z a–z 0–9 _ -`. `room` is 1–64 of `a–z 0–9 -`,
+Every request that changes something must send `Content-Type: application/json`
+(415 otherwise); this is part of the CSRF defence.
+
+Names: `user` is 1–32 of `A–Z a–z 0–9 _ -`; names starting with `guest-` are reserved for guests. `room` is 1–64 of `a–z 0–9 -`,
 not starting with `-`.
 
 ## WebSocket messages
@@ -39,10 +52,10 @@ Every message is one JSON object with a `type`.
 
 | Type | Fields | Meaning |
 |---|---|---|
-| `welcome` | `you`, `seq`, `board`, `members` | Full state. Replace everything you had. |
+| `welcome` | `you`, `seq`, `board`, `members` | Full state. Replace everything you had. `you.role` and each member's `role` are `owner`, `editor` or `viewer`. |
 | `replay` | `you`, `seq`, `ops`, `members` | The ops you missed since your `last_seq`. Apply in order. |
 | `op` | `seq`, `user`, `from`, `client_seq`, `op` | An accepted op. If `from` is your session, it is the echo of your own op `client_seq`. |
-| `op_rejected` | `client_seq`, `reason` | Your op was not applied: `not_found`, `exists`, `board_full`, `invalid`. |
+| `op_rejected` | `client_seq`, `reason` | Your op was not applied: `not_found`, `exists`, `board_full`, `invalid`, `forbidden` (you are a viewer). |
 | `presence` | `members` (with `cursor` when known) | Latest cursors, at most every 50 ms. |
 | `user_joined` / `user_left` | `member` | Someone came or went. |
 | `reconnect` | `after_ms` | The server is restarting; reconnect after this delay. |

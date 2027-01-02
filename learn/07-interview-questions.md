@@ -55,6 +55,20 @@ a full `welcome` and reset to the server's state.
 **A client sends garbage, or floods.** Validation closes it with 4002; the token
 bucket closes floods with 4029; messages over 16 KB are refused.
 
+## Security
+
+**How are passwords stored?** PBKDF2-HMAC-SHA256 with 600,000 iterations and a
+random salt per password, in Go's standard library. Slow on purpose: harmless
+for one login, very slow for guessing from a stolen database.
+*(10-accounts-and-permissions.md)*
+
+**How do you stop a viewer from editing?** The gateway puts the role in the
+signed room token, and the room rejects viewers' ops. The page hides the
+buttons too, but the server never trusts the page.
+
+**What about CSRF?** The session cookie is `SameSite=Lax`, and every change
+requires a JSON content type, which a form on another site cannot send.
+
 ## Scaling
 
 **How far does one instance go?** Measured: ~1,000 connections at p99 42 ms on
@@ -87,5 +101,5 @@ buffer.
 ## Honest limitations
 
 Whole-text replacement for concurrent typing in one note; one instance per
-room; about a second of loss on a crash; no accounts. Each is a deliberate
+room; about a second of loss on a crash; role changes apply on reconnect. Each is a deliberate
 scope decision with a known next step. Saying this confidently is a strength.
